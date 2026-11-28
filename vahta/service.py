@@ -501,8 +501,15 @@ async def replan(app: Service, on_game=None) -> planner.Plan:
     statuses = await scanner.scan(app.tw, app.store, unlinked, inv, on_game)
     app.statuses = statuses
     for status in statuses:
+        # Одноимённые кампании одной игры — одно уведомление. Twitch заводит
+        # их парами (у Tarkov «Golden Coin 2 day 1» на 1 и на 5 дропов), и два
+        # одинаковых заголовка подряд читались как задвоенное сообщение
+        twins: dict[str, list[dr.Campaign]] = {}
         for fresh in status.fresh:
-            await app.tell(lambda bot, s=status, f=fresh: bot.new_campaign(s.name, f))
+            twins.setdefault(fresh.name, []).append(fresh)
+        for group in twins.values():
+            await app.tell(lambda bot, s=status, g=group: bot.new_campaign(s.name, g))
+            fresh = min(group, key=lambda item: item.ends_at or dr.FAR_FUTURE)
             app.push(
                 "Кампания открылась",
                 f"{status.name} — {fresh.name}\nУже в плане, до {_when(fresh.ends_at)}",

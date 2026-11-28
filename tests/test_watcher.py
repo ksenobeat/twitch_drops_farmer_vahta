@@ -221,6 +221,35 @@ def main() -> int:
                         on_tick=lambda *a: ticks.append(a[2:]))) == w.STALE)
         ok &= check("и чужие минуты не показываются как свои", ticks == [])
 
+        # Веха одноимённой кампании-соседки той же игры — это наш прогресс:
+        # Twitch считает в обе, а в сессии показывает одну. 28 ноября у Tarkov
+        # «Вахта» из-за этого полчаса меняла канал каждые две минуты
+        ticks_twin: list = []
+        twin = dr.Campaign(
+            id="camp-2", name="Тестовая кампания", game="Игра", game_id="1",
+            starts_at=None, ends_at=None, account_linked=True,
+            drops=[dr.Drop(id="d2", name="Другая", required_minutes=240)],
+        )
+        tw = FakeTwitch([10, 11, 12], drops=["d2"])
+        ok &= check("веха кампании-соседки не уводит с канала",
+                    asyncio.run(w._watch_channel(
+                        tw, CHANNEL, CAMPAIGN, siblings=[CAMPAIGN, twin],
+                        on_tick=lambda *a: ticks_twin.append((a[0].id, *a[2:]))))
+                    == w.STALE and tw.http.pings > w.ADOPT_LIMIT)
+        ok &= check("и минуты идут на соседку",
+                    ticks_twin[:3] == [("camp-2", 10, 240), ("camp-2", 11, 240),
+                                       ("camp-2", 12, 240)])
+        # Соседка другой игры соседкой не считается
+        other = dr.Campaign(
+            id="camp-3", name="Чужая", game="Другая", game_id="2",
+            starts_at=None, ends_at=None, account_linked=True,
+            drops=[dr.Drop(id="d3", name="Чужая", required_minutes=240)],
+        )
+        tw = FakeTwitch([10, 11, 12], drops=["d3"])
+        ok &= check("веха другой игры по-прежнему чужая",
+                    asyncio.run(w._watch_channel(tw, CHANNEL, CAMPAIGN, siblings=[other]))
+                    == w.STALE and tw.http.pings == w.ADOPT_LIMIT)
+
         # А своя веха на том же канале — обычная работа
         tw = FakeTwitch([10, 11, 12], drops=["d1"])
         ok &= check("своя веха не мешает", run(tw) == w.STALE and tw.http.pings > 3)

@@ -263,8 +263,18 @@ async def _watch_channel(
     on_tick=None,
     on_claim=None,
     until: float | None = None,
+    siblings: list[dr.Campaign] = (),
 ) -> str:
     """Держать канал, пока он жив и по нему идёт прогресс.
+
+    `siblings` — другие кампании этой же игры, которые мы готовы фармить.
+    Twitch засчитывает просмотр во все подходящие кампании разом, а в сессии
+    показывает веху только одной из них — не обязательно той, что выбрали мы.
+    28 ноября 2026 у Escape from Tarkov было две кампании «Golden Coin 2
+    day 1» (на 1 и на 5 дропов): минуты шли в обе, сессия показывала веху
+    второй, и «Вахта» полчаса меняла канал каждые две минуты с «чужой вехой»,
+    а в Telegram ушла тревога «Twitch не подтвердил прогресс». Веха кампании-
+    соседки — это наш прогресс: переключаемся на неё, а не уходим.
 
     `until` — момент (по `monotonic`), после которого ломоть кончился и решать,
     кому окно, должен снова автопилот.
@@ -296,6 +306,12 @@ async def _watch_channel(
     stale = 0
     adopt = 0  # кругов подряд, что сессия дропа не про нас
     наши_вехи = {d.id for d in campaign.drops}
+    соседи = {
+        d.id: item
+        for item in siblings
+        if item.id != campaign.id and item.game_id == campaign.game_id
+        for d in item.drops
+    }
 
     while True:
         if not await playback.tick(stream.broadcast_id):
@@ -306,6 +322,21 @@ async def _watch_channel(
         # пустой хозяин — Twitch не назвал канал; считаем сессию своей, чтобы
         # не спорить с ним об умолчаниях
         свой_канал = progress is not None and progress[3] in ("", str(channel.id))
+        if свой_канал and progress[0] not in наши_вехи and progress[0] in соседи:
+            # Twitch ведёт сессию по соседней кампании той же игры — минуты
+            # капают и в неё, и в нашу. Берём её вехи, иначе ушли бы с канала
+            # и не видели бы прогресса вовсе
+            прежняя = campaign
+            campaign = соседи.pop(progress[0])
+            for d in прежняя.drops:
+                соседи[d.id] = прежняя
+            for d in campaign.drops:
+                соседи.pop(d.id, None)
+            наши_вехи = {d.id for d in campaign.drops}
+            log.info(
+                "Twitch ведёт сессию по соседней кампании «%s» (%s) — продолжаю с ней",
+                campaign.name, campaign.id,
+            )
         # Второй вопрос того же рода: та ли это кампания. Канал совпасть может,
         # а веха в сессии оказаться от совсем другой игры — 31 июля на канале
         # Emongg (Overwatch) приехала веха SMITE 2 на 720 минут при 1405
@@ -342,8 +373,8 @@ async def _watch_channel(
                 else:
                     log.warning(
                         "Засчитывают не в ту кампанию: на %s уже %d мин идёт чужая "
-                        "веха, а не «%s» — меняю канал",
-                        channel.display_name, adopt, campaign.name,
+                        "веха %s, а не «%s» — меняю канал",
+                        channel.display_name, adopt, progress[0], campaign.name,
                     )
                 return STALE
         else:
@@ -582,7 +613,8 @@ async def watch(
 
         started = monotonic()
         outcome = await _watch_channel(
-            tw, *picked, store=store, on_tick=on_tick, on_claim=on_claim, until=until
+            tw, *picked, store=store, on_tick=on_tick, on_claim=on_claim, until=until,
+            siblings=campaigns,
         )
         if outcome == SLICE:
             return SLICE

@@ -237,12 +237,21 @@ class Bot:
             "Текущее состояние: /status."
         )
 
-    async def new_campaign(self, game: str, campaign: dr.Campaign) -> None:
+    async def new_campaign(
+        self, game: str, campaigns: dr.Campaign | list[dr.Campaign]
+    ) -> None:
+        """Одна кампания или несколько одноимённых — одним сообщением."""
+        group = [campaigns] if isinstance(campaigns, dr.Campaign) else list(campaigns)
+        campaign = min(group, key=lambda item: item.ends_at or dr.FAR_FUTURE)
         ends = campaign.ends_at.astimezone().strftime("%d.%m %H:%M") if campaign.ends_at else "?"
+        # Просмотр идёт во все одноимённые кампании разом, поэтому время —
+        # самой долгой из них, а не сумма
+        minutes = max(item.remaining_minutes for item in group)
+        drops = sum(len(item.drops) for item in group)
+        twins = f" ({len(group)} кампании)" if len(group) > 1 else ""
         await self.say(
-            f"<b>Кампания открылась</b>\n{escape(game)} — {escape(campaign.name)}\n"
-            f"До {ends}, {_hours(campaign.remaining_minutes)}, "
-            f"{len(campaign.drops)} дропов. Уже в плане."
+            f"<b>Кампания открылась</b>\n{escape(game)} — {escape(campaign.name)}{twins}\n"
+            f"До {ends}, {_hours(minutes)}, {drops} дропов. Уже в плане."
         )
 
     async def claimed(self, campaign: dr.Campaign, drop: dr.Drop) -> None:
