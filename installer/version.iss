@@ -1,1 +1,1 @@
-#define AppVersion "0.5.9.4"
+#define AppVersion "0.5.9.5"
