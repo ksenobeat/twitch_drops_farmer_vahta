@@ -141,6 +141,20 @@ def check_windows() -> bool:
         shards.remaining_minutes == 450,
     )
 
+    # Reign of Talon S5: «100 Comp Points» на всех вехах, первая забрана,
+    # её выдача в окне, вторая отсмотрена и ждёт клейма. Время прошлой выдачи
+    # не доказывает новую: дроп с dropInstanceID забирают, а не списывают
+    talon = campaign([
+        drop("d120", 120, benefits=["points"], claimed=True),
+        drop("d240", 240, benefits=["points"]),
+    ])
+    talon.drops[1].claim_id = "instance-240"
+    ok &= check(
+        "веху, которую можно забрать, делённая награда не закрывает (Reign of Talon S5)",
+        not dr.mark_granted([talon], [reward("points", INSIDE)])
+        and not talon.drops[1].claimed and talon.drops[1].claimable,
+    )
+
     # Прогресс внутри кампании общий: помечая веху забранной, нельзя менять
     # минуты остальных — иначе поедет вся работа по кампании
     two = campaign([drop("d1", 60, benefits=["b1"]), drop("d2", 840, benefits=["b2"])])

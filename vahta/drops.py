@@ -284,6 +284,14 @@ def mark_granted(campaigns: list[Campaign], rewards: list[Reward]) -> list[Drop]
     неотсмотренные, и «Вахта» ушла бы с кампании, не добрав дропы. Поэтому
     делённую награду принимаем в доказательство только там, где по нашим
     же минутам веха и так закрыта: сказать «не знаю» дешевле, чем потерять дроп.
+
+    Но и отсмотренную веху делённая награда не доказывает. 3–4 декабря 2026
+    у Overwatch «Reign of Talon S5» на всех пяти вехах стояли «100 Comp
+    Points»: первую «Вахта» забрала, а на 240, 360 и 480 минутах приняла
+    `lastAwardedAt` той первой выдачи за новую, написала «дроп пришёл сам» и
+    не забрала. Так же пропала вторая веха Hearthstone «2v2 TB Showdown».
+    Twitch при этом держал для каждой `dropInstanceID` — дроп ждал клейма.
+    Поэтому дроп, который можно забрать, сам не пришёл: его забирают.
     """
     awarded = {item.id: item.awarded_at for item in rewards if item.awarded_at}
     if not awarded:
@@ -296,7 +304,7 @@ def mark_granted(campaigns: list[Campaign], rewards: list[Reward]) -> list[Drop]
             if sum(benefit in drop.benefit_ids for drop in camp.drops) > 1
         }
         for drop in camp.drops:
-            if drop.claimed or not drop.benefit_ids:
+            if drop.claimed or not drop.benefit_ids or drop.claim_id:
                 continue
             if not drop.done and shared.intersection(drop.benefit_ids):
                 continue
