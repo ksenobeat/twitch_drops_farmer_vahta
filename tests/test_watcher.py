@@ -64,8 +64,13 @@ class FakeTwitch:
     """
 
     def __init__(self, progress: list[int | None], *, game_id="1", broadcast="b1",
-                 owners: list[str] | None = None, drops: list[str] | None = None):
+                 owners: list[str] | None = None, drops: list[str] | None = None,
+                 inventory: list[int] | None = None):
         self.progress = list(progress)
+        # Минуты кампании camp-1 в инвентаре на каждый запрос `Inventory`;
+        # `None` — кампании в инвентаре нет
+        self.inventory = list(inventory) if inventory else None
+        self.asked_inventory = 0
         # Чей канал показывает `dropCurrentSession`. Сессия у аккаунта одна
         # на все каналы, поэтому «наш» и «чужой» — это разные вещи, и чужие
         # минуты за свои принимать нельзя. `None` — поля вовсе нет
@@ -124,6 +129,20 @@ class FakeTwitch:
                 owner = self.owners.pop(0) if len(self.owners) > 1 else self.owners[0]
                 session["channel"] = {"id": owner}
             return {"currentUser": {"dropCurrentSession": session}}
+        if name == "Inventory":
+            self.asked_inventory += 1
+            campaigns = []
+            if self.inventory:
+                minutes = self.inventory.pop(0) if len(self.inventory) > 1 else self.inventory[0]
+                campaigns.append({
+                    "id": "camp-1", "name": "Тестовая кампания",
+                    "game": {"id": "1", "displayName": "Игра"},
+                    "timeBasedDrops": [{
+                        "id": "d1", "name": "Награда", "requiredMinutesWatched": 240,
+                        "self": {"currentMinutesWatched": minutes, "isClaimed": False},
+                    }],
+                })
+            return {"currentUser": {"inventory": {"dropCampaignsInProgress": campaigns}}}
         raise AssertionError(f"тест не ждал запроса {name}")
 
 
@@ -249,6 +268,28 @@ def main() -> int:
         ok &= check("веха другой игры по-прежнему чужая",
                     asyncio.run(w._watch_channel(tw, CHANNEL, CAMPAIGN, siblings=[other]))
                     == w.STALE and tw.http.pings == w.ADOPT_LIMIT)
+
+        # Веха, которой нет ни у одной известной кампании, а минуты нашей
+        # в инвентаре растут. 8 декабря у Overwatch S6 так было полчаса:
+        # «Вахта» меняла канал каждые две минуты и слала ложную тревогу
+        ticks_inv: list = []
+        tw = FakeTwitch([0], drops=["неизвестная"], inventory=[29, 30, 31, 32, 33, 33])
+        ok &= check("неизвестная веха при растущем инвентаре не уводит с канала",
+                    asyncio.run(w._watch_channel(
+                        tw, CHANNEL, CAMPAIGN,
+                        on_tick=lambda *a: ticks_inv.append(a[2:])))
+                    == w.STALE and tw.http.pings > w.ADOPT_LIMIT)
+        ok &= check("и прогресс берётся из инвентаря",
+                    ticks_inv[:4] == [(30, 240), (31, 240), (32, 240), (33, 240)])
+        # То же, когда сессия сперва пару кругов показывает прежний канал
+        tw = FakeTwitch([0], owners=["999", "999", "7"], drops=["неизвестная"],
+                        inventory=[29, 30, 31, 32, 33, 33])
+        ok &= check("и после переезда сессии с прежнего канала",
+                    run(tw) == w.STALE and tw.http.pings > w.ADOPT_LIMIT)
+        # А если инвентарь стоит — веха правда чужая, уходим как раньше
+        tw = FakeTwitch([1405, 1406, 1407], drops=["неизвестная"], inventory=[29])
+        ok &= check("неизвестная веха при стоящем инвентаре уводит с канала",
+                    run(tw) == w.STALE and tw.http.pings == w.ADOPT_LIMIT)
 
         # А своя веха на том же канале — обычная работа
         tw = FakeTwitch([10, 11, 12], drops=["d1"])
