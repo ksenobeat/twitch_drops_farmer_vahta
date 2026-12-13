@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from vahta import drops as dr, service
+from vahta import drops as dr, service, watcher
 from vahta.api import TwitchError
 from vahta.store import Store
 
@@ -106,6 +106,29 @@ class PendingClaimsTests(unittest.IsolatedAsyncioTestCase):
         claim.assert_not_awaited()
         inventory.assert_awaited_once()
         self.assertEqual(self.app.store.claims(), [])
+
+    async def test_milestone_does_not_announce_already_recorded_claim(self):
+        # 12.12.2026: Twitch держал забранные дропы Subnautica 2 с dropInstanceID
+        # и isClaimed=false, повторный клейм проходил — и на каждой вехе Tarkov
+        # о них приходило «Забрал» заново
+        self.drop.claimed = True
+        self.app.store.record_claim(self.campaign, self.drop)
+        stale = dr.Drop('drop', 'Final reward', 30, current_minutes=30,
+                        claim_id='instance', benefit_ids=['benefit'])
+        again = dr.Campaign('campaign', 'Campaign', 'Game', 'game', None, None,
+                            True, [stale])
+        new = dr.Drop('new', 'Next reward', 60, current_minutes=60, claim_id='next')
+        again.drops.append(new)
+        told = []
+        with patch.object(watcher.asyncio, 'sleep', AsyncMock()), \
+                patch.object(dr, 'claim_pending',
+                             AsyncMock(return_value=[(again, stale), (again, new)])):
+            outcome = await watcher._milestone(
+                object(), again, 'new', 60, 60, self.app.store,
+                lambda camp, drop: told.append(drop.name))
+        self.assertEqual(outcome, watcher.CLAIMED)
+        self.assertEqual(told, ['Next reward'])
+        self.assertEqual(len(self.app.store.claims()), 2)
 
 
 if __name__ == '__main__':

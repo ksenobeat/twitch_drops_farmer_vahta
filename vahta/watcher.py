@@ -547,9 +547,16 @@ async def _milestone(
     await asyncio.sleep(5)
     taken = await dr.claim_pending(tw)
     for camp, drop in taken:
+        # Twitch держит уже забранные дропы в `dropCampaignsInProgress` с
+        # `isClaimed: false` и прежним `dropInstanceID`, а повторный клейм
+        # отвечает непустым статусом. 12.12.2026 так каждая веха Tarkov
+        # заново «забирала» Subnautica 2 и Rogue Trader — по два десятка
+        # сообщений в час. Говорим только о том, чего в базе ещё не было
+        fresh = store.record_claim(camp, drop) if store else True
+        if not fresh:
+            log.debug("Уже забран раньше: %s (%s)", drop.name, camp.game)
+            continue
         log.info("Забрал: %s (%s)", drop.name, camp.game)
-        if store:
-            store.record_claim(camp, drop)
         if on_claim:
             on_claim(camp, drop)
     if not taken:
@@ -565,9 +572,8 @@ async def _milestone(
             # не отличается от забранного, кроме того, что мы его
             # не забирали, — а часы на него ушли наши
             log.info("«%s»: дроп пришёл сам, без клейма", done.name)
-            if store:
-                store.record_claim(campaign, done)
-            if on_claim:
+            fresh = store.record_claim(campaign, done) if store else True
+            if on_claim and fresh:
                 on_claim(campaign, done)
             return CLAIMED
         log.warning("Дроп готов, но Twitch пока не отдаёт его — заберу позже")
