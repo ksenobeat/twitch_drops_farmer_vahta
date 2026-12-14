@@ -72,6 +72,9 @@ QUIET_FOR = 300
 # (в ночь на 30 июля THE FINALS ждала своего срока в 04:18 и не дождалась),
 # открывшиеся кампании и сгоревшие дедлайны.
 REPLAN_AFTER = 1800
+# Сколько раз подряд (по минуте) терпеть «Twitch не узнал аккаунт» при живом
+# токене, прежде чем звать человека перелогиниваться
+LOGIN_DOUBT_LIMIT = 5
 
 
 @dataclass
@@ -610,6 +613,7 @@ def _note(exc: Exception) -> str:
 async def autopilot(app: Service) -> None:
     """Фармить то, что стоит первым в плане, и пересматривать после каждого дропа."""
     last_error = ""
+    login_doubts = 0
     error_alert = telegram.FarmErrorAlert()
     progress_alert = telegram.FarmProgressAlert()
     while True:
@@ -651,6 +655,7 @@ async def autopilot(app: Service) -> None:
                 ),
             )
             built = monotonic()
+            login_doubts = 0  # обход прошёл — значит, Twitch аккаунт узнаёт
             # Пауза, нажатая во время обхода, раньше терялась: `pause()` снимает
             # текущий фарм, а его в это время нет, и внутренний цикл о паузе
             # не спрашивал — «Вахта» уходила фармить, хотя её попросили стоять
@@ -764,7 +769,20 @@ async def autopilot(app: Service) -> None:
             if app.stopping:
                 raise
             log.info("Фарм прерван (пауза или смена плана)")
-        except LoginRequired:
+        except LoginRequired as exc:
+            # 14.12.2026 в 10:13 Twitch один раз ответил на живой токен
+            # `currentUser: null`, и в Telegram ушло «войди в Twitch заново»,
+            # хотя через десять минут всё работало. Звать человека — только
+            # когда Twitch сам говорит, что токен мёртв, или «не узнал»
+            # тянется дольше LOGIN_DOUBT_LIMIT подряд
+            alive = await app.tw.token_alive() if app.tw else False
+            if alive is not False and login_doubts < LOGIN_DOUBT_LIMIT:
+                login_doubts += 1
+                log.warning("Twitch не узнал аккаунт (%s), а токен %s — повторю через минуту",
+                            exc, "действует" if alive else "проверить не удалось")
+                await asyncio.sleep(60)
+                continue
+            log.warning("Twitch: нужен вход заново (%s)", exc)
             # цикл крутится каждые 15 секунд, а сказать надо один раз —
             # признак того, что уже сказали, и есть текущая пометка
             if last_error != "нужен вход в Twitch":

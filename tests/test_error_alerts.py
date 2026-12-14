@@ -188,6 +188,49 @@ class ErrorAlertsTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([x.args for x in app.bot.farm_error.await_args_list],
                                  [(note,), (note,)])
 
+    async def run_login_failures(self, failures: int, alive):
+        app = service.Service()
+        app.bot = SimpleNamespace(farm_error=AsyncMock(return_value=True))
+        pushes = []
+        app.push = lambda *args: pushes.append(args)
+        app.tw = SimpleNamespace(token_alive=AsyncMock(return_value=alive))
+        attempts = 0
+
+        async def replan(*args):
+            nonlocal attempts
+            attempts += 1
+            if attempts > failures:
+                app.stopping = True
+                raise asyncio.CancelledError
+            raise LoginRequired('currentUser: null')
+
+        async def sleep(_):
+            pass
+
+        app.replan, app.rest = replan, sleep
+        with patch.object(update, 'take', return_value=None), \
+             patch.object(service.asyncio, 'sleep', sleep):
+            with self.assertRaises(asyncio.CancelledError):
+                await service.autopilot(app)
+        return app, pushes
+
+    async def test_one_unrecognised_account_with_live_token_is_not_login_alert(self):
+        for alive in (True, None):
+            with self.subTest(alive=alive):
+                app, pushes = await self.run_login_failures(
+                    service.LOGIN_DOUBT_LIMIT, alive)
+                app.bot.farm_error.assert_not_awaited()
+                self.assertEqual(pushes, [])
+
+    async def test_persistent_unrecognised_account_still_asks_for_login(self):
+        app, pushes = await self.run_login_failures(service.LOGIN_DOUBT_LIMIT + 1, True)
+        app.bot.farm_error.assert_awaited_once_with('нужен вход в Twitch')
+        self.assertEqual(len(pushes), 1)
+
+    async def test_rejected_token_asks_for_login_at_once(self):
+        app, pushes = await self.run_login_failures(1, False)
+        app.bot.farm_error.assert_awaited_once_with('нужен вход в Twitch')
+
     async def test_failed_delivery_retries_with_delay_then_stops(self):
         alert = telegram.FarmErrorAlert()
         bot = SimpleNamespace(farm_error=AsyncMock(side_effect=[False, True]))

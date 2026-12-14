@@ -215,6 +215,19 @@ class Twitch:
         self.login_name = data["login"]
         return True
 
+    async def token_alive(self) -> bool | None:
+        """Спросить Twitch о токене: True/False — его ответ, None — не дозвались.
+
+        GQL иногда отвечает `currentUser: null` на живой токен, и одно такое
+        «не узнал» ещё не повод звать человека перелогиниваться.
+        """
+        if not self.access_token:
+            return False
+        try:
+            return await self._validate()
+        except (httpx.HTTPError, ValueError, KeyError):
+            return None
+
     def _device_headers(self) -> dict:
         headers = self._headers()
         headers["Host"] = "id.twitch.tv"
