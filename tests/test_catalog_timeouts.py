@@ -77,6 +77,29 @@ class CatalogTimeoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await drops.inventory(self.tw)).campaigns[0].id, "c")
         self.sleep.assert_awaited_once_with(2)
 
+    async def test_gateway_error_inside_200_is_transient(self):
+        bad = {"errors": [{"message": "502: Bad Gateway"}]}
+        self.dashboard = [bad, self.dashboard]
+        self.assertEqual((await drops.find_campaigns(self.tw, "Game"))[0].id, "c")
+        self.sleep.assert_awaited_once_with(2)
+        self.dashboard = bad  # сбой не проходит — фармим то, что уже знаем
+        self.assertEqual((await drops.find_campaigns(self.tw, "Game"))[0].id, "c")
+
+    async def test_details_outage_uses_last_known_campaign_with_fresh_progress(self):
+        good, bad = self.details, {"errors": [{"message": "502: Bad Gateway"}]}
+        self.details = bad
+        with self.assertRaises(TemporaryTwitchError):  # ещё ничего не знаем
+            await drops.find_campaigns(self.tw, "Game")
+        self.details = good
+        await drops.find_campaigns(self.tw, "Game")
+        self.details = bad
+        self.campaign["timeBasedDrops"][0]["self"]["currentMinutesWatched"] = 7
+        camp, = await drops.find_campaigns(self.tw, "Game")
+        self.assertEqual((camp.id, camp.drops[0].current_minutes), ("c", 7))
+        self.tw.user_id = "another"
+        with self.assertRaises(TemporaryTwitchError):
+            await drops.find_campaigns(self.tw, "Game")
+
     async def test_partial_or_auth_errors_cannot_start_watching(self):
         self.dashboard = {"data": {"currentUser": None}}
         with self.assertRaises(LoginRequired):

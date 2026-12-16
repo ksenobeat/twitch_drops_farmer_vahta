@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from time import monotonic
@@ -177,10 +178,28 @@ async def campaign_details(tw: Twitch, campaign_id: str) -> Campaign:
 
 
 async def active_campaign_details(tw: Twitch, item: Campaign) -> Campaign | None:
+    """Детали кампании; при временном сбое Twitch — последние известные.
+
+    16.12.2026 Twitch несколько минут отвечал 502 на детали, и отказ по одной
+    кампании ронял обход целиком: фарм стоял при живом канале. Требования
+    и каналы у идущей кампании почти не меняются, а прогресс всё равно
+    берётся из свежего инвентаря.
+    """
+    key = (tw.user_id, item.id)
     try:
         full = await campaign_details(tw, item.id)
     except CampaignUnavailable:
+        tw.farm_details.pop(key, None)
         return None
+    except TemporaryTwitchError:
+        if (known := tw.farm_details.get(key)) is None:
+            raise
+        log.warning("Twitch не отдал детали «%s», беру последние известные", item.name)
+        full = deepcopy(known)
+    else:
+        # копия: прогресс в кампанию дописывают дальше по ходу обхода
+        tw.farm_details = {k: v for k, v in tw.farm_details.items() if v.active}
+        tw.farm_details[key] = deepcopy(full)
     return full if full.game_id == item.game_id and full.active else None
 
 

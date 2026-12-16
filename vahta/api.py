@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import secrets
 from collections import deque
 from pathlib import Path
@@ -88,6 +89,8 @@ class Twitch:
         self.session_id: str = secrets.token_hex(16)
         self.meter = Meter()
         self.farm_catalog: tuple[str, float, list[Campaign]] | None = None
+        # последние удачные детали: (аккаунт, кампания) -> кампания
+        self.farm_details: dict[tuple[str, str], Campaign] = {}
 
     # ---------- жизненный цикл ----------
 
@@ -162,6 +165,7 @@ class Twitch:
 
     def forget(self) -> None:
         self.farm_catalog = None
+        self.farm_details = {}
         self._auth_path.unlink(missing_ok=True)
         self.access_token = self.user_id = self.login_name = None
 
@@ -323,7 +327,10 @@ class Twitch:
             transient = self.TRANSIENT
             if query["operationName"] in {"Inventory", "ViewerDropsDashboard"}:
                 transient += ("context deadline exceeded",)
-            retryable = all(any(term in msg.lower() for term in transient) for msg in messages)
+            # 16.12.2026 шлюз Twitch отдал сбой не кодом ответа, а текстом внутри
+            # обычного 200: «502: Bad Gateway». Это тот же 5xx, его повторяем
+            retryable = all(any(term in msg.lower() for term in transient)
+                            or re.match(r"5\d\d\b", msg) for msg in messages)
             error = TemporaryTwitchError if retryable else TwitchError
             raise error(f"GQL {query['operationName']}: {'; '.join(messages)}")
         if data.get("data") is None:
