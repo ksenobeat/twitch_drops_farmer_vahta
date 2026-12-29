@@ -15,6 +15,7 @@ from time import monotonic
 from . import constants as c
 from . import drops as dr
 from .api import Twitch, TwitchError
+from .i18n import L
 from .store import Store
 from .playback import Playback
 
@@ -90,7 +91,7 @@ async def game_slug(tw: Twitch, game: str) -> str:
     data = await tw.gql(c.slug_redirect(game))
     node = data.get("game")
     if not node:
-        raise LookupError(f"Twitch не знает игру «{game}»")
+        raise LookupError(L("watcher.unknown_game", game=game))
     return node["slug"]
 
 
@@ -131,7 +132,7 @@ async def channel_campaigns(tw: Twitch, channel: Channel) -> set[str] | None:
     data = await tw.gql(c.available_drops(channel.id))
     node = data.get("channel")
     if not isinstance(node, dict) or "viewerDropCampaigns" not in node:
-        raise TwitchError("Twitch не вернул проверку кампаний канала")
+        raise TwitchError(L("watcher.check_failed"))
     campaigns = node["viewerDropCampaigns"]
     if campaigns is None:
         return None  # unavailable check, not an authoritative empty list
@@ -746,7 +747,7 @@ async def watch(
             stalled[campaign.id] = stalled.get(campaign.id, 0) + 1
             if stalled[campaign.id] >= STALL_LIMIT and store:
                 until = store.hold(
-                    campaign.id, STALL_HOLD_MINUTES, "Twitch не отдаёт дроп"
+                    campaign.id, STALL_HOLD_MINUTES, "watcher.stalled"
                 )
                 # Совет про привязку — только когда привязки правда нет.
                 # Он стоял в этой строке всегда, и 31 июля она вышла такой:

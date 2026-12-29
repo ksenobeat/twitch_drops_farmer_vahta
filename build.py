@@ -15,7 +15,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -37,8 +36,13 @@ def main() -> int:
         print(r"    env\Scripts\python.exe -m pip install pyinstaller")
         return 1
 
-    for stale in (ROOT / "build", ROOT / "dist"):
-        shutil.rmtree(stale, ignore_errors=True)
+    # --clean и --noconfirm пересобирают только эту программу. В dist могут
+    # лежать предыдущие установщики, а в build — инструменты проверки переводов.
+    if (DIST / "data").exists():
+        print(f"В {DIST} есть данные приложения. Собери в отдельной копии проекта.")
+        return 1
+    subprocess.run([sys.executable, str(ROOT / "installer" / "messages.py")],
+                   cwd=ROOT, check=True)
 
     # иконку пересобираем сами: она рисуется тем же кодом, что и знак в трее,
     # и разойтись с ним не должна

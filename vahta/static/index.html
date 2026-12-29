@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Вахта</title>
+<title>{{ui.vahta}}</title>
 <style>
   /* Токены из design/tokens.md.
      Тему разрешает JS и вешает атрибутом, а не @media: выбор «как в системе /
@@ -120,7 +120,7 @@
   .rail { width:316px; flex:none; overflow-y:auto; background:var(--sidebar);
           border-left:1px solid var(--line); }
   .rail:empty { display:none; }
-  .app { padding:22px 24px 40px; }
+  .app { padding:22px 24px 40px; container-type:inline-size; }
 
   .head { display:flex; align-items:flex-end; gap:14px; margin-bottom:20px; }
   .head h1 { font-family:var(--mono); font-size:16px; font-weight:500;
@@ -208,7 +208,7 @@
   .cell small { font-size:12.5px; color:var(--dim); }
   .cell.bad b { color:var(--danger); } .cell.warn b { color:var(--warn); }
 
-  .grid { border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .grid { border:1px solid var(--line); border-radius:10px; overflow-x:auto; }
   .gh, .gr { display:grid; align-items:center;
              grid-template-columns:150px 1fr 190px 118px 88px; }
   .gh { padding:9px 16px; background:var(--panel-head); border-bottom:1px solid var(--line);
@@ -353,6 +353,7 @@
   .grid.cat .gh, .grid.cat .gr {
     grid-template-columns:minmax(190px,1fr) minmax(84px,190px) 88px minmax(118px,176px) 96px; }
   .grid.cat .camp .t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .grid.cat .camp .s { display:block; }
   .grid.cat .pub { font-size:13.5px; color:var(--ink-2); padding-right:16px;
                    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .grid.cat .dl.soon { color:var(--danger); }
@@ -365,9 +366,7 @@
   button.state { border:0; background:none; padding:0; }
   button.state:hover { color:var(--accent); }
 
-  /* строка одна: при нехватке места ужимается поиск, а не фильтры —
-     переносить чипы значило бы двигать всю таблицу вниз */
-  .head .chips.wide { flex:1 1 auto; margin-left:6px; align-items:stretch; flex-wrap:nowrap; }
+  .head .chips.wide { flex:1 1 auto; margin-left:6px; align-items:stretch; }
   .head .chips.wide .btn { flex:none; }
   .search { display:flex; align-items:center; gap:10px; flex:1 1 auto; min-width:120px;
             background:var(--panel); border:1px solid var(--line); border-radius:8px;
@@ -454,7 +453,7 @@
   .pnl p { margin:14px 0 0; font-size:13.5px; line-height:1.55; color:var(--dim); }
   .pnl .line { display:flex; align-items:center; gap:14px; }
   .pnl .line + .line { margin-top:15px; }
-  .pnl .line .grow { flex:1 1 auto; min-width:0; }
+  .pnl .line .grow { flex:1 1 160px; min-width:0; }
   .pnl .sub { font-family:var(--mono); font-size:10.5px; letter-spacing:.1em;
               text-transform:uppercase; color:var(--faint); margin-top:4px; }
   .pnl .acts { display:flex; gap:10px; margin-top:16px; }
@@ -689,6 +688,66 @@
   .btn[disabled], input[disabled] { opacity:.45; cursor:not-allowed; }
   .btn[disabled]:hover { border-color:var(--line-inner); color:inherit; }
 
+  .language-row { display:flex; align-items:center; flex-wrap:wrap; gap:12px;
+                  margin-top:16px; font-size:13px; color:var(--ink-2); }
+  .language { font:inherit; font-size:13px; line-height:1.4; color:var(--ink); background:var(--raised);
+              border:1px solid var(--line-inner); border-radius:7px; padding:6px 10px;
+              max-width:100%; min-width:0; cursor:pointer; }
+  .language:hover, .language:focus-visible { border-color:var(--accent); }
+  .language option { color:var(--ink); background:var(--panel); }
+  .wiz-top .language { max-width:42vw; }
+  .label, .stamp, .hint, .nav-item, .state { overflow-wrap:anywhere; }
+  :is(:lang(zh), :lang(ja), :lang(ko)) :is(.label, .stamp, .nav-item, .state, .hint, .tb-name) {
+    letter-spacing:.04em; }
+  .head, .board-h, .sect, .void .acts, .shift-top, .pnl .line { flex-wrap:wrap; }
+  .board-h .aside { flex:1 1 240px; }
+  .sect .label, .slot .state, .btn { max-width:100%; }
+  .slot .grow, .who2, .camp, .gh, .wh, .tile, .cell, .shift-body, .box,
+  .wiz-in, .pnl, .field, .side-foot { overflow-wrap:anywhere; }
+  .slot .state { max-width:25%; }
+  .btn, .wl-tail { white-space:normal; overflow-wrap:break-word; }
+  .addrow .btn, .field .btn { flex:none; }
+  .wr .btn { padding-inline:4px; }
+  .air em { flex:0 1 auto; overflow-wrap:anywhere; }
+  .air .bar2 { min-width:24px; }
+  .wh, .wr { grid-template-columns:24px 40px minmax(0,1fr) 200px 104px 96px; }
+  .grid .camp > div, .cell, .tile, .field, .pnl .grow { min-width:0; }
+  .grid .camp > div { overflow:hidden; }
+  #schedBody .grid :is(.gh,.gr) { min-width:740px; }
+  .grid.cat :is(.gh,.gr) { min-width:690px; }
+  .grid.rew :is(.gh,.gr), .grid.inv :is(.gh,.gr) { min-width:590px; }
+  .gantt { overflow-x:auto; }
+  .gan-r { min-width:810px; }
+  .gan-legend { position:sticky; left:0; }
+  .statusbar { overflow-x:auto; white-space:nowrap; scrollbar-width:none; }
+  .statusbar > * { flex-shrink:0; }
+  @container (max-width:700px) {
+    /* При открытой правой панели даже на рабочем столе список бывает
+       шириной с телефон. Статус и замеры располагаются под игрой. */
+    .wl .wh { display:none; }
+    .wl .wr { grid-template-columns:16px 32px minmax(0,1fr) minmax(92px,26%);
+              gap:6px; padding:12px; }
+    .wr .who2 { padding-right:4px; }
+    .wr .air { grid-column:3 / -1; grid-row:3; padding:0; }
+    .wr .state { grid-row:2; grid-column:3 / -1; }
+    .wr .btn { grid-column:4; grid-row:1; }
+    .wr .air em { font-size:10px; }
+  }
+  @container (max-width:550px) {
+    .summary.four { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .cell { padding:12px 10px; }
+    .cell b { font-size:21px; }
+    .slot { display:grid; grid-template-columns:8px 24px minmax(0,1fr); gap:8px 10px; }
+    .slot .when { width:auto; grid-row:1; grid-column:1 / -1; }
+    .slot .when small { display:inline; margin-left:10px; }
+    .slot .state { grid-column:3; max-width:none; }
+    .day { flex-wrap:wrap; gap:4px; }
+    .board-h .aside { flex-basis:100%; }
+    .head .chips.wide .search { flex-basis:100%; }
+    .sect .label { flex-wrap:wrap; }
+  }
+  .head .chips.wide { row-gap:8px; }
+  .head .chips.wide .search { flex-basis:170px; }
   /* Browser layout: desktop WebView keeps its original fixed-column shell. */
   @media (max-width:1100px) {
     .server body { height:auto; min-height:100dvh; overflow:auto; }
@@ -698,9 +757,7 @@
     .server .rail { grid-column:2; width:auto; overflow:visible; border-left:0; border-top:1px solid var(--line); }
     .server .statusbar { position:sticky; bottom:0; z-index:5; overflow-x:auto; white-space:nowrap; min-height:28px; }
     .server .statusbar > * { flex-shrink:0; }
-    .server .grid, .server .wl { overflow-x:auto; max-width:100%; }
-    .server .grid .gr { min-width:680px; }
-    .server .wl .wr { min-width:700px; }
+    .server .grid, .server .wl { max-width:100%; }
     .server .head { flex-wrap:wrap; }
   }
   @media (max-width:700px) {
@@ -719,6 +776,12 @@
     .server .wiz-body { padding:20px 16px; }
     .server .shift-art { display:none; }
   }
+  @media (max-width:700px) {
+    .server .wiz-top { padding:10px 16px; gap:8px; flex-wrap:wrap; height:auto; }
+    .server .wiz-top .tb-name { display:none; }
+    .server .wiz-foot { padding:12px 16px; flex-wrap:wrap; gap:10px; height:auto; }
+    .server .wiz-foot .hint { flex-basis:100%; }
+  }
 </style>
 </head>
 <body>
@@ -731,16 +794,16 @@
       <rect x="9" y="14" width="14" height="4" rx="2" class="mid"></rect>
       <rect x="12" y="21" width="8" height="4" rx="2" opacity=".32"></rect>
     </svg>
-    <span class="tb-name">Вахта</span>
+    <span class="tb-name">{{ui.vahta}}</span>
   </div>
   <div class="tb-btns">
-    <button class="tb-btn" id="tbMin" title="Свернуть" aria-label="Свернуть">
+    <button class="tb-btn" id="tbMin" title="{{ui.minimize}}" aria-label="{{ui.minimize}}">
       <svg viewBox="0 0 10 10"><path d="M0 5h10"></path></svg>
     </button>
-    <button class="tb-btn" id="tbMax" title="Развернуть" aria-label="Развернуть">
+    <button class="tb-btn" id="tbMax" title="{{ui.maximize}}" aria-label="{{ui.maximize}}">
       <svg viewBox="0 0 10 10" id="tbMaxIcon"><rect x=".5" y=".5" width="9" height="9" rx="1"></rect></svg>
     </button>
-    <button class="tb-btn close" id="tbClose" title="Закрыть" aria-label="Закрыть">
+    <button class="tb-btn close" id="tbClose" title="{{ui.close}}" aria-label="{{ui.close}}">
       <svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"></path></svg>
     </button>
   </div>
@@ -750,22 +813,22 @@
   <nav class="side">
     <div class="side-nav" role="tablist">
       <button class="nav-item" role="tab" aria-selected="true" data-p="now">
-        <span class="grow">Сейчас</span><i class="live-dot" id="navLive" hidden></i></button>
+        <span class="grow">{{ui.now}}</span><i class="live-dot" id="navLive" hidden></i></button>
       <button class="nav-item" role="tab" aria-selected="false" data-p="sched">
-        <span class="grow">Расписание</span><em class="tally crit" id="tallySched" hidden></em></button>
+        <span class="grow">{{ui.schedule}}</span><em class="tally crit" id="tallySched" hidden></em></button>
       <button class="nav-item" role="tab" aria-selected="false" data-p="games">
-        <span class="grow">Мои игры</span><em class="tally" id="tallyGames" hidden></em></button>
+        <span class="grow">{{ui.my_games}}</span><em class="tally" id="tallyGames" hidden></em></button>
       <button class="nav-item" role="tab" aria-selected="false" data-p="cat">
-        <span class="grow">Каталог</span><em class="tally" id="tallyCat" hidden></em></button>
+        <span class="grow">{{ui.catalog}}</span><em class="tally" id="tallyCat" hidden></em></button>
       <button class="nav-item" role="tab" aria-selected="false" data-p="inv">
-        <span class="grow">Инвентарь</span><em class="tally" id="tallyInv" hidden></em></button>
+        <span class="grow">{{ui.inventory}}</span><em class="tally" id="tallyInv" hidden></em></button>
       <button class="nav-item" role="tab" aria-selected="false" data-p="set">
-        <span class="grow">Настройки</span></button>
+        <span class="grow">{{ui.settings}}</span></button>
     </div>
     <div class="side-foot">
-      <div class="label" id="shiftLabel">вахта стоит</div>
+      <div class="label" id="shiftLabel"></div>
       <div class="shift" id="shiftClock">—:—</div>
-      <div class="since" id="shiftNote">эфира нет</div>
+      <div class="since" id="shiftNote"></div>
       <div class="who" id="who" hidden><i id="whoMark"></i><span id="whoName"></span></div>
     </div>
   </nav>
@@ -776,7 +839,7 @@
       <header class="head" id="head">
         <div>
           <div class="stamp" id="screenStamp"></div>
-          <h1 id="screenName">Сейчас</h1>
+          <h1 id="screenName">{{ui.now}}</h1>
         </div>
         <span class="aside" id="screenAside"></span>
         <div class="spacer" id="headGap"></div>
@@ -799,17 +862,28 @@
 <div class="toasts" id="toasts"></div>
 
 <div class="statusbar" id="stBar">
-  <span><i class="beat"></i><b id="stFarm">загрузка</b></span>
-  <span id="stTraffic" hidden>трафик <b></b></span>
-  <span id="stDeadline" hidden>след. дедлайн <b></b></span>
+  <span><i class="beat"></i><b id="stFarm">{{ui.loading}}</b></span>
+  <span id="stTraffic" hidden><span>{{ui.traffic}}</span> <b></b></span>
+  <span id="stDeadline" hidden><span>{{ui.next_deadline}}</span> <b></b></span>
   <span class="spacer"></span>
-  <span id="stTelegram" hidden>telegram на связи</span>
+  <span id="stTelegram" hidden>{{ui.telegram_connected}}</span>
   <a class="upd" id="stUpdate" href="#" target="_blank"
-     rel="noopener" hidden><span id="stUpdWord">вышла версия</span> <b></b></a>
+     rel="noopener" hidden><span id="stUpdWord">{{ui.version_available}}</span> <b></b></a>
   <span id="stVersion"></span>
 </div>
 
+<script type="application/json" id="translations">{{catalog}}</script>
 <script>
+/* Служба отдаёт начальную разметку и словарь одного языка вместе.
+   Значения из Twitch экранируются при вставке в HTML, как и вне переводов. */
+const {words, languages} = JSON.parse(document.getElementById("translations").textContent);
+const LANG = document.documentElement.lang;
+const LOC = ({en:"en-US", es:"es-ES", pt:"pt-PT"})[LANG] || LANG;
+const rules = new Intl.PluralRules(LOC);
+const pl = (n, key) => words[key][rules.select(n)] ?? words[key].other;
+const L = (key, params) => params
+  ? words[key].replace(/\{(\w+)\}/g, (_, name) => params[name])
+  : words[key];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const HUES = ["#b98a3e","#4f8fbf","#c4623f","#3f9d90","#a05a7a","#6b8c46","#7c6bb0","#b05f5f"];
@@ -820,14 +894,14 @@ function art(cls, name, boxArt, id) {
   if (boxArt) return `<span class="art ${cls}"><img src="${esc(boxArt)}" alt="" loading="lazy"></span>`;
   return `<span class="art ${cls}" style="color:${hue(id||name)}">${esc(initials(name))}</span>`;
 }
-const hours = (m) => m >= 60 ? `${Math.floor(m/60)} ч ${m%60 ? (m%60)+" м" : ""}`.trim() : `${m} мин`;
-const plural = (n, one, few, many) =>
-  [11,12,13,14].includes(n % 100) ? many : ({1:one, 2:few, 3:few, 4:few})[n % 10] || many;
-const clock = (iso) => new Date(iso).toLocaleString("ru-RU",
+const hours = (m) => m >= 60
+  ? `${Math.floor(m/60)} ${L("ui.h")} ${m%60 ? (m%60) + L("ui.m") : ""}`.trim()
+  : `${m} ${L("ui.min")}`;
+const clock = (iso) => new Date(iso).toLocaleString(LOC,
   { day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit" });
-const hhmm = (iso) => new Date(iso).toLocaleTimeString("ru-RU",
+const hhmm = (iso) => new Date(iso).toLocaleTimeString(LOC,
   { hour:"2-digit", minute:"2-digit" });
-const dmy = (iso) => new Date(iso).toLocaleDateString("ru-RU",
+const dmy = (iso) => new Date(iso).toLocaleDateString(LOC,
   { day:"2-digit", month:"2-digit" });
 // «54:50» — часы с минутами. Для сумм эфира: «54 ч 50 м» в строку не влезает
 const hm = (m) => `${Math.floor(m / 60)}:${String(Math.round(m % 60)).padStart(2, "0")}`;
@@ -835,17 +909,18 @@ const hm = (m) => `${Math.floor(m / 60)}:${String(Math.round(m % 60)).padStart(2
 const wall = (m) => {
   if (m < 2880) return hours(Math.round(m));
   const days = Math.round(m / 1440);
-  return `${days} ${plural(days, "день", "дня", "дней")}`;
+  return `${days} ${pl(days, "plural.day")}`;
 };
-const DAYS = ["вс","пн","вт","ср","чт","пт","сб"];
+const weekday = new Intl.DateTimeFormat(LOC, {weekday:"short"});
+const DAYS = Array.from({length:7}, (_, i) => weekday.format(new Date(2023, 0, 1 + i)));
 /* «Когда будет доделано». До минуты это важно только на сегодня-завтра; внутри
    недели день недели читается сам, а дальше «ср» уже ничего не значит — нужна
    дата. Кампания с редким эфиром теперь запросто тянется восемь суток. */
 const doneBy = (when) => {
   const day = midnight(when), today = midnight(new Date());
-  if (day === today) return `сегодня ${hhmm(when)}`;
+  if (day === today) return `${L("ui.today")} ${hhmm(when)}`;
   if (day - today < 6 * 86400000) return `${DAYS[new Date(when).getDay()]} ${hhmm(when)}`;
-  return `до ${dmy(when)}`;
+  return `${L("ui.by")} ${dmy(when)}`;
 };
 const midnight = (d) => { const c = new Date(d); c.setHours(0,0,0,0); return +c; };
 // следующая полночь, а не «плюс сутки»: переход на зимнее время сдвинул бы день
@@ -853,7 +928,7 @@ const nextDay = (key) => { const c = new Date(key); c.setDate(c.getDate() + 1); 
 
 async function get(url, opts) {
   const r = await fetch(url, opts);
-  if (r.status === 401) { location.replace('/auth/login'); throw new Error('Нужен вход'); }
+  if (r.status === 401) { location.replace('/auth/login'); throw new Error(L("ui.sign_in_needed")); }
   if (!r.ok) throw new Error(await r.text());
   return r.json();
 }
@@ -868,7 +943,8 @@ async function addGame(input, note, after) {
     headers: { "Content-Type": "application/json" }, body: JSON.stringify({ game: name }) });
   const data = await r.json();
   note.textContent = r.ok
-    ? (data.added ? `Добавил: ${data.name}` : `${data.name} уже в вотчлисте`)
+    ? (data.added ? L("ui.added_game", {game: data.name})
+                  : L("ui.game_is_already_on_the_watchlist", {game: data.name}))
     : data.error;
   if (!r.ok) return;
   input.value = "";
@@ -920,7 +996,7 @@ function wireRefresh() {
   const btn = $("refresh");
   if (!btn) return;
   btn.onclick = async () => {
-    btn.textContent = "Пересчёт…";
+    btn.textContent = L("ui.replanning");
     planCache = await get("/api/replan", { method: "POST" });
     await tick();
   };
@@ -954,31 +1030,28 @@ function shiftCard(live, paused) {
       ${art("md", live.game || "—", live.boxArt, live.game)}
       <div class="shift-body">
         <div class="shift-top"><h3>${esc(live.game)}</h3>
-          <span class="sub">· смена остановлена на ${live.current} из ${live.required} мин</span></div>
+          <span class="sub">· ${L("ui.shift_stopped_at_current_of_required", {current: live.current, required: live.required})}</span></div>
         <div class="track dim"><i style="width:${pct}%"></i></div>
-        <div class="said">Прогресс сохранён. Twitch засчитывает просмотр только пока идёт
-          эфир — за время паузы счётчик не двигается.</div>
+        <div class="said">${L("ui.progress_is_saved_twitch_only_counts")}</div>
       </div></div>`;
   }
   return `<div class="shift-card">
     ${art("md", live.game, live.boxArt, live.game)}
     <div class="shift-body">
       <div class="shift-top"><h3>${esc(live.game)}</h3><div class="spacer"></div>
-        <span class="pill ${live.note === "в эфире" ? "live" : "mute"}">
+        <span class="pill ${live.note_key === "service.live" ? "live" : "mute"}">
           <i class="dot"></i>${esc(live.note)}</span></div>
       <div class="sub" style="margin:-6px 0 10px">${esc(live.campaign)}${
-        live.channel ? " · канал " + esc(live.channel) : ""}</div>
+        live.channel ? L("ui.channel") + esc(live.channel) : ""}</div>
       ${live.required ? `<div class="track"><i style="width:${pct}%"></i></div>
       <div class="under">
-        <span>${live.current} / ${live.required} мин${
-          live.drops ? ` · дроп ${live.drop} из ${live.drops}` : ""}</span>
-        <span>осталось ${hours(left)}</span>
+        <span>${live.current} / ${live.required} ${L("ui.min")}${
+          live.drops ? L("ui.drop_number_of_total", {number: live.drop, total: live.drops}) : ""}</span>
+        <span>${L("ui.left")} ${hours(left)}</span>
       </div>`
       // пока канал не найден, минут ещё нет: пустая полоса и «0 / 0 мин»
       // читаются как поломка, хотя это нормальное начало смены
-      : `<div class="said">Ищу стрим, на котором идёт эта кампания. Живые каналы
-          по игре есть не всегда — если не найдётся, окно уйдёт следующей
-          задаче, а к этой «Вахта» вернётся сама.</div>`}
+      : `<div class="said">${L("ui.looking_for_a_stream_that_runs")}</div>`}
     </div></div>`;
 }
 
@@ -1019,19 +1092,19 @@ function board(plan, live) {
   for (const [key, slices] of [...byDay].sort((a, b) => a[0] - b[0])) {
     const when = new Date(key);
     const name = key === today
-      ? `сегодня · ${DAYS[when.getDay()]} ${dmy(when)}`
+      ? `${L("ui.today")} · ${DAYS[when.getDay()]} ${dmy(when)}`
       : `${DAYS[when.getDay()]} ${dmy(when)}`;
     const airtime = slices.reduce((a, s) => a + s.minutes, 0);
     rows += `<div class="day"><span>${name}</span>
-      <span>эфира ожидается ${hours(Math.round(airtime))}</span></div>`;
+      <span>${L("ui.expected_live_time")} ${hours(Math.round(airtime))}</span></div>`;
     for (const s of slices.sort((a, b) => a.from - b.from || b.minutes - a.minutes)) {
       const running = farmingNow && farmingNow === s.campaign;
       const cls = bad.has(s.campaign) ? "bad" : running ? "on" : "";
-      const state = bad.has(s.campaign) ? `<span class="state bad">решить</span>`
-        : running ? `<span class="state on">идёт</span>`
-        : partial.has(s.campaign) ? `<span class="state warn">не целиком</span>`
-        : tight.has(s.campaign) ? `<span class="state warn">в обрез</span>`
-        : `<span class="state">в плане</span>`;
+      const state = bad.has(s.campaign) ? `<span class="state bad">${L("ui.decide")}</span>`
+        : running ? `<span class="state on">${L("ui.running")}</span>`
+        : partial.has(s.campaign) ? `<span class="state warn">${L("ui.partial")}</span>`
+        : tight.has(s.campaign) ? `<span class="state warn">${L("ui.tight")}</span>`
+        : `<span class="state">${L("ui.planned")}</span>`;
       rows += `<div class="slot ${cls}">
         <div class="when">${slotWhen(s)}<small>${hours(Math.round(s.minutes))}</small></div>
         <i class="mark"></i>${art("xs", s.game, s.box_art, s.game_id)}
@@ -1043,16 +1116,15 @@ function board(plan, live) {
   for (const s of plan.shortfalls) {
     if (plan.blocks.some(b => b.campaign === s.campaign)) continue;
     rows += `<div class="slot bad">
-      <div class="when">не влезает<small>нужно ${hours(s.missing)}</small></div>
+      <div class="when">${L("ui.doesnt_fit")}<small>${L("ui.needs")} ${hours(s.missing)}</small></div>
       <i class="mark"></i>${art("xs", s.game, "", s.game)}
       <div class="grow"><div class="t">${esc(s.game)}</div>
-        <div class="s">дедлайн ${dmy(s.deadline)} · не хватает ${hours(s.missing)} эфира</div></div>
-      <span class="state bad">решить</span></div>`;
+        <div class="s">${L("ui.deadline_shortfall", {deadline: dmy(s.deadline), missing: hours(s.missing)})}</div></div>
+      <span class="state bad">${L("ui.decide")}</span></div>`;
   }
   if (!rows) return "";
-  return `<div><div class="board-h"><span class="label">график смен · 14 дней</span>
-    <span class="aside">кампании идут вперемешку: пока по одной нет эфира, «Вахта»
-      смотрит другую</span></div>
+  return `<div><div class="board-h"><span class="label">${L("ui.shift_schedule_14_days")}</span>
+    <span class="aside">${L("ui.campaigns_are_interleaved_while_one_has")}</span></div>
     <div class="board">${rows}</div></div>`;
 }
 
@@ -1061,9 +1133,9 @@ function board(plan, live) {
    встык, границы как раз и есть ответ. */
 function slotWhen(s) {
   if (s.opens && s.closes) return `${hhmm(s.from)}→${hhmm(s.to)}`;
-  if (s.opens) return `с ${hhmm(s.from)}`;
-  if (s.closes) return `до ${hhmm(s.to)}`;
-  return "весь день";
+  if (s.opens) return `${L("ui.from")} ${hhmm(s.from)}`;
+  if (s.closes) return `${L("ui.until")} ${hhmm(s.to)}`;
+  return L("ui.all_day");
 }
 
 /* Сколько эфира нужно плану. Минуты кампаний не складываются: у одной игры
@@ -1086,19 +1158,14 @@ function airOf(plan) {
    равно вернётся с ближайшим пересчётом. Поэтому просто сказано словами. */
 function fork(s) {
   if (!s.options.length) return "";
-  const drops = (n) => `${n} ${plural(n, "дроп", "дропа", "дропов")}`;
+  const drops = (n) => `${n} ${pl(n, "plural.drop")}`;
   return `<div class="ask">
-    <div class="label">что важнее?</div>
+    <div class="label">${L("ui.what_matters_more")}</div>
     ${s.options.map(o => `<button class="btn sm" data-decide="${esc(o.drop_id)}">
       ${esc(s.game)}
-      <span class="sub" style="margin:3px 0 0;display:block">возьмём ${o.gain} из
-        ${o.total} вместо ${o.keep} · «${esc(o.drop_game)}» перестанем фармить,
-        и ${o.rival_keeps ? `его ${drops(o.rival_keeps)} уйдут` : "его дропы уйдут"}</span>
+      <span class="sub" style="margin:3px 0 0;display:block">${L("ui.priority_tradeoff", {gain: o.gain, total: o.total, keep: o.keep, game: esc(o.drop_game), loss: o.rival_keeps ? L("ui.lost_count", {drops: drops(o.rival_keeps)}) : L("ui.lost_drops")})}</span>
     </button>`).join("")}
-    <p class="sub">Оставить как есть — ${esc(s.game)} возьмёт ${s.reachable} из
-      ${s.drops}, ${s.options.map(o => `«${esc(o.drop_game)}» свои
-      ${o.rival_keeps} из ${o.rival_total}`).join(", ")}. Ничего нажимать
-      не нужно.</p></div>`;
+    <p class="sub">${L("ui.keep_priority", {game: esc(s.game), reachable: s.reachable, drops: s.drops, rivals: s.options.map(o => L("ui.rival_keeps", {game:esc(o.drop_game), keeps:o.rival_keeps, total:o.rival_total})).join(", ")})}</p></div>`;
 }
 
 /* Правая колонка. Её наполняет экран, оболочка только держит место. */
@@ -1110,13 +1177,11 @@ function nowRail(live, plan) {
   const nothing = plan.shortfalls.filter(s => s.drops && !s.reachable).length;
   const work = airOf(plan);
   let html = `<div class="rail-in"><div class="tiles">
-    <div class="tile"><b>${plan.tasks.length}</b><small>${
-      plural(plan.tasks.length, "кампания", "кампании", "кампаний")} в работе</small></div>
-    <div class="tile"><b>${hm(work)}</b><small>эфира на плане</small></div>
-    <div class="tile ${nothing ? "bad" : partial ? "warn" : ""}"><b>${partial}</b><small>${
-      plural(partial, "кампания", "кампании", "кампаний")} влезает не целиком</small></div>
+    <div class="tile"><b>${plan.tasks.length}</b><small>${pl(plan.tasks.length, "plural.working")}</small></div>
+    <div class="tile"><b>${hm(work)}</b><small>${L("ui.live_time_planned")}</small></div>
+    <div class="tile ${nothing ? "bad" : partial ? "warn" : ""}"><b>${partial}</b><small>${pl(partial, "plural.partial")}</small></div>
     <div class="tile ${plan.unconfident.length ? "warn" : ""}"><b>${plan.unconfident.length}</b>
-      <small>${plural(plan.unconfident.length, "игра", "игры", "игр")} без замеров</small></div></div>`;
+      <small>${pl(plan.unconfident.length, "plural.unsampled")}</small></div></div>`;
 
   // «Не влезает» — сведение, а не задача. Дропы это вехи одного потока
   // просмотра, поэтому нехватка означает «последнюю веху не возьмём», а не
@@ -1125,15 +1190,13 @@ function nowRail(live, plan) {
   for (const s of plan.shortfalls) {
     const nothing = s.drops > 0 && s.reachable === 0;
     html += `<div class="box ${nothing ? "bad" : "warn"}">
-      <div class="label">${nothing ? "не успеваем" : "влезает не целиком"}</div>
-      <p>${esc(s.game)} · ${esc(s.campaign)}. Дедлайн ${dmy(s.deadline)}, не хватает
-        <b>${hours(s.missing)}</b> эфира. ${s.drops
+      <div class="label">${nothing ? L("ui.wont_make_it") : L("ui.doesnt_fully_fit")}</div>
+      <p>${esc(s.game)} · ${esc(s.campaign)}. ${L("ui.deadline_shortfall_detail", {deadline: dmy(s.deadline), missing: hours(s.missing)})} ${s.drops
           ? nothing
-            ? `Ни один из ${s.drops} ${plural(s.drops, "дропа", "дропов", "дропов")} не успеет.`
-            : `<b>Успеем ${s.reachable} ${plural(s.reachable, "дроп", "дропа", "дропов")}
-               из ${s.drops}</b> — не влезает только последний.`
+            ? L("ui.none_fit", {total: s.drops})
+            : L("ui.last_missing", {got: s.reachable, total: s.drops})
           : ""}${
-        s.competitors.length ? ` Окно делит ${esc(s.competitors.join(", "))}.` : ""}</p>
+        s.competitors.length ? L("ui.sharing_the_window_with_competitors", {competitors: esc(s.competitors.join(", "))}) : ""}</p>
       ${fork(s)}</div>`;
   }
 
@@ -1144,25 +1207,21 @@ function nowRail(live, plan) {
   if (plan.unlinked.length) {
     const games = [...new Set(plan.unlinked.map(c => c.game))];
     const link = plan.unlinked.find(c => c.link)?.link;
-    html += `<div class="box warn"><div class="label">нужна привязка</div>
-      <p>По ${esc(games.join(", "))} прогресс не пойдёт вовсе: пока игровой аккаунт
-        не привязан на сайте издателя, Twitch не начинает дроп-сессию — смотреть
-        такую кампанию бессмысленно. ${plan.unlinked.length}
-        ${plural(plan.unlinked.length, "кампания", "кампании", "кампаний")} ждёт.</p>
+    html += `<div class="box warn"><div class="label">${L("ui.account_link_needed")}</div>
+      <p>${L("ui.unlinked_wait", {games: esc(games.join(", ")), count: plan.unlinked.length})}</p>
       ${link ? `<div class="acts"><a class="btn sm" href="${esc(link)}" target="_blank"
-        rel="noopener" style="text-decoration:none">Привязать на twitch.tv</a></div>` : ""}
+        rel="noopener" style="text-decoration:none">${L("ui.link_on_twitch_tv")}</a></div>` : ""}
       </div>`;
   }
 
   if (plan.unconfident.length) {
-    html += `<div class="box warn"><div class="label">оценка приблизительная</div>
-      <p>По ${esc(plan.unconfident.join(", "))} ещё мало замеров эфира — сколько времени
-        по игре реально идут стримы с дропсами, пока считается грубо. График уточнится сам.</p>
+    html += `<div class="box warn"><div class="label">${L("ui.rough_estimate")}</div>
+      <p>${L("ui.few_samples", {games: esc(plan.unconfident.join(", "))})}</p>
       </div>`;
   }
 
   if (live.today.length) {
-    html += `<div><div class="label" style="margin-bottom:6px">забрано сегодня</div>` +
+    html += `<div><div class="label" style="margin-bottom:6px">${L("ui.claimed_today")}</div>` +
       live.today.map(t => `<div class="taken">${art("xs", t.game, t.box_art, t.game_id)}
         <span class="grow">${esc(t.game)} · ${esc(t.drop)}</span>
         <span class="at">${hhmm(t.at)}</span></div>`).join("") + `</div>`;
@@ -1175,26 +1234,21 @@ function nowRail(live, plan) {
    как «зависло». Поясняем только долгие состояния — для остальных слово
    говорит само за себя. */
 const NOTE_HINT = {
-  "обхожу список игр": `Спрашиваю Twitch по каждой игре из списка: какие кампании
-    открыты и сколько по ним осталось. На десятке игр это занимает минуты — фарм
-    начнётся сразу после обхода, ждать ничего не нужно.`,
-  "возвращаюсь": "Пауза снята, сейчас пересоберу график и вернусь в эфир.",
-  "нужен вход в Twitch": `Просмотр засчитывается тому аккаунту, под которым
-    «Вахта» смотрит. Войти — во вкладке «Настройки».`,
-  "нет связи с Twitch": "Проверю ещё раз сама, ничего нажимать не нужно.",
+  "service.checking_game": L("ui.asking_twitch_about_every_game_on"),
+  "service.checking_games": L("ui.asking_twitch_about_every_game_on"),
+  "service.resuming": L("ui.the_pause_is_off_rebuilding_the"),
+  "service.login_needed": L("ui.watch_time_counts_for_the_account"),
+  "service.offline": L("ui.ill_check_again_on_my_own"),
 };
 
 /* Домен в надписи меняется, поэтому подсказка ищется не по всему слову.
    Совет один и тот же: если один домен Twitch не открывается, а остальные
    работают, дело почти всегда в фильтре — spade.twitch.tv лежит в блок-листах
    трекеров, и без него минуты не засчитываются вовсе. */
-const BLOCKED_HINT = `Остальные домены Twitch при этом отвечают, значит дело
-  не в интернете, а в фильтре: этот адрес режет блокировщик рекламы, DNS-сервер
-  или антивирус. Через spade.twitch.tv Twitch считает минуты просмотра, и он есть
-  в списках трекеров — добавь его в исключения, и фарм пойдёт сам.`;
+const BLOCKED_HINT = L("ui.the_other_twitch_domains_answer_so");
 
-function noteCard(note) {
-  const hint = note.endsWith("не открывается") ? BLOCKED_HINT : NOTE_HINT[note];
+function noteCard({note, note_key}) {
+  const hint = note_key === "service.unreachable" ? BLOCKED_HINT : NOTE_HINT[note_key];
   return `<div class="nothing" style="padding:34px 40px"><div class="void">
     <h2>${esc(note)}</h2>${hint ? `<p>${hint}</p>` : ""}</div></div>`;
 }
@@ -1215,30 +1269,27 @@ function renderNow(live, plan) {
         <rect x="6" y="7" width="20" height="4" rx="2" opacity=".5"></rect>
         <rect x="9" y="14" width="14" height="4" rx="2"></rect>
         <rect x="12" y="21" width="8" height="4" rx="2" opacity=".5"></rect></svg>
-      <h2>смен нет</h2>
-      <p>Добавь игры, за которыми стоит следить, — программа сама найдёт кампании,
-        посчитает эфир и построит график. Игру можно добавить до того, как по ней
-        появится кампания: каталог обходится раз в полчаса, и я сообщу, когда она
-        откроется.</p>
+      <h2>${L("ui.no_shifts")}</h2>
+      <p>${L("ui.add_the_games_worth_watching_vahta")}</p>
       <div class="addrow" style="padding:0;border:0">
-        <input id="voidGame" placeholder="Название игры, например Rust">
-        <button class="btn primary" id="voidAdd">Добавить</button></div>
-      <div class="hint" id="voidNote">или открой каталог${
-        live.shell.counts.cat ? " · " + live.shell.counts.cat + " активных кампаний" : ""}</div></div>`;
+        <input id="voidGame" placeholder="${esc(L("ui.game_name_e_g_rust"))}">
+        <button class="btn primary" id="voidAdd">${L("ui.add")}</button></div>
+      <div class="hint" id="voidNote">${L("ui.or_open_the_catalog")}${
+        live.shell.counts.cat ? " · " + live.shell.counts.cat + " " + pl(live.shell.counts.cat, "plural.campaign") : ""}</div></div>`;
     $("rail").innerHTML = "";
     $("voidAdd").onclick = () => addGame($("voidGame"), $("voidNote"));
-    $("voidGame").onkeydown = (e) => { if (e.key === "Enter") $("voidAdd").click(); };
+    $("voidGame").onkeydown = (e) => { if (!e.isComposing && e.key === "Enter") $("voidAdd").click(); };
     hintGames($("voidGame"));
     return;
   }
 
   if (paused) {
     const lost = Math.round((Date.now() - +new Date(live.paused_since)) / 60000);
-    $("screenName").textContent = `Вахта на паузе · ${hours(lost)}`;
-    screenActions(`<button class="btn primary sm" id="doResume">Продолжить</button>
-      <button class="btn sm" id="doLogout">Выйти из Twitch</button>`);
+    $("screenName").textContent = `${L("ui.vahta_is_paused")} · ${hours(lost)}`;
+    screenActions(`<button class="btn primary sm" id="doResume">${L("ui.resume")}</button>
+      <button class="btn sm" id="doLogout">${L("ui.log_out_of_twitch")}</button>`);
     $("doResume").onclick = async () => {
-      $("doResume").textContent = "Возвращаюсь...";
+      $("doResume").textContent = L("ui.resuming");
       await fetch("/api/resume", { method: "POST" });
       planCache = null;
       tick();
@@ -1253,31 +1304,30 @@ function renderNow(live, plan) {
     const цена = [];
     if (soon) {
       const when = new Date(Date.now() + soon.minutes * 60000);
-      цена.push(`К ${dmy(when)}, ${hhmm(when)} запас ${esc(soon.task.game)} уйдёт в минус —
-        кампания закроется ${dmy(soon.task.deadline)}.`);
+      цена.push(L("ui.pause_until_risk", {date: dmy(when), time: hhmm(when), game: esc(soon.task.game), deadline: dmy(soon.task.deadline)}));
     }
     for (const s of plan.shortfalls) {
-      цена.push(`${esc(s.game)} уже не помещается: не хватает ${hours(s.missing)} эфира.`);
+      цена.push(L("ui.game_no_longer_fits_short_by", {game: esc(s.game), missing: hours(s.missing)}));
     }
     $("nowBody").innerHTML = (live.game ? shiftCard(live, true) : "") +
-      (цена.length ? `<div class="warn-box"><div class="label">что будет, если не вернуться</div>
+      (цена.length ? `<div class="warn-box"><div class="label">${L("ui.what_happens_if_you_dont_resume")}</div>
         <p>${цена.join(" ")}</p></div>` : "") +
       `<div class="hint" style="margin-top:26px;font-family:var(--mono);font-size:10px;
         letter-spacing:.18em;text-transform:uppercase;color:var(--faint)">
-        пауза снимается отсюда и командой /pause off в telegram</div>`;
+        ${L("ui.resume_here_or_with_pause_off")}</div>`;
     $("rail").innerHTML = "";
     return;
   }
 
   // «Смена идёт» — только когда Twitch правда засчитывает минуты. Пока канал
   // ищется, смена ещё не началась, и говорить обратное значит врать в заголовке
-  $("screenName").textContent = live.note === "в эфире" ? "Смена идёт"
-    : live.farming ? "Ищу канал" : "Сейчас";
-  screenActions(`<button class="btn sm" id="refresh">Пересчитать</button>
-    <button class="btn sm" id="doPause">Пауза</button>`);
+  $("screenName").textContent = live.note_key === "service.live" ? L("ui.on_shift")
+    : live.farming ? L("ui.looking_for_a_channel") : L("ui.now");
+  screenActions(`<button class="btn sm" id="refresh">${L("ui.replan")}</button>
+    <button class="btn sm" id="doPause">${L("ui.pause")}</button>`);
   wireRefresh();
   $("doPause").onclick = async () => {
-    $("doPause").textContent = "Встаю...";
+    $("doPause").textContent = L("ui.pausing");
     await fetch("/api/pause", { method: "POST",
       headers: { "Content-Type": "application/json" }, body: JSON.stringify({ minutes: 60 }) });
     planCache = null;
@@ -1285,12 +1335,12 @@ function renderNow(live, plan) {
   };
 
   $("nowBody").innerHTML =
-    (live.farming ? shiftCard(live, false) : noteCard(live.note)) +
+    (live.farming ? shiftCard(live, false) : noteCard(live)) +
     board(plan, live);
   $("rail").innerHTML = nowRail(live, plan);
 
   document.querySelectorAll("[data-decide]").forEach(b => b.onclick = async () => {
-    b.textContent = "Применяю...";
+    b.textContent = L("ui.applying");
     await fetch("/api/decide/" + b.dataset.decide, { method: "POST" });
     planCache = await get("/api/plan");
     tick();
@@ -1350,21 +1400,21 @@ function renderPlan(plan) {
   const nearest = plan.shortfalls[0];
 
   const chips = [
-    ["all", "Все", plan.tasks.length + plan.unlinked.length + (plan.waiting || []).length
+    ["all", L("ui.all"), plan.tasks.length + plan.unlinked.length + (plan.waiting || []).length
       + (plan.stuck || []).length + (plan.refused || []).length],
-    ["risk", "В обрез", risky.length],
-    ["done", "Завершённые", plan.done.length],
+    ["risk", L("ui.risk_filter"), risky.length],
+    ["done", L("ui.finished"), plan.done.length],
   ];
 
   let rows = "";
   let shown = [];   // те же кампании рисует Гант — фильтр у них общий
   if (schedFilter === "done") {
     for (const c of plan.done) {
-      rows += `<div class="gr"><span class="win">закрыта</span>
+      rows += `<div class="gr"><span class="win">${L("ui.closed")}</span>
         <div class="camp">${art("xs", c.game, c.box_art, c.game_id)}
           <span class="t">${esc(c.game)}</span><span class="s">${esc(c.campaign)}</span></div>
         ${slackCell(null)}<span class="dl">${clock(c.deadline)}</span>
-        <span class="state">забрано</span></div>`;
+        <span class="state">${L("ui.claimed")}</span></div>`;
     }
   } else {
     // по концу работы, а не по началу: начинается всё сразу, отличается только
@@ -1380,15 +1430,15 @@ function renderPlan(plan) {
       const running = farmingNow && farmingNow === t.campaign;
       const quiet = (plan.quiet || []).includes(t.game_id);
       const when = s.till === null
-        ? "нет окна"
+        ? L("ui.no_window")
         : `${doneBy(s.till)} · ${hours(Math.round(s.work))}`;
       const state = s.gap && s.gap.drops && !s.gap.reachable
-          ? `<span class="state bad">решить</span>`
-        : s.gap ? `<span class="state warn">не целиком</span>`
-        : running ? `<span class="state on">идёт</span>`
-        : quiet ? `<span class="state warn">нет канала</span>`
-        : s.minutes < TIGHT ? `<span class="state warn">в обрез</span>`
-        : `<span class="state">в плане</span>`;
+          ? `<span class="state bad">${L("ui.decide")}</span>`
+        : s.gap ? `<span class="state warn">${L("ui.partial")}</span>`
+        : running ? `<span class="state on">${L("ui.running")}</span>`
+        : quiet ? `<span class="state warn">${L("ui.no_channel")}</span>`
+        : s.minutes < TIGHT ? `<span class="state warn">${L("ui.tight")}</span>`
+        : `<span class="state">${L("ui.planned")}</span>`;
       rows += `<div class="gr ${
         s.gap && s.gap.drops && !s.gap.reachable ? "bad" : running ? "on" : ""}">
         <span class="win">${when}</span>
@@ -1404,45 +1454,45 @@ function renderPlan(plan) {
         rows += `<div class="gr"><span class="win">${hours(c.minutes)}</span>
           <div class="camp">${art("xs", c.game, c.box_art, c.game_id)}
             <span class="t">${esc(c.game)}</span>
-            <span class="s warn">аккаунт не привязан</span></div>
+            <span class="s warn">${L("ui.account_not_linked")}</span></div>
           ${slackCell(null)}<span class="dl">${clock(c.deadline)}</span>
           ${c.link ? `<a class="state warn" href="${esc(c.link)}" target="_blank"
-            rel="noopener" style="text-decoration:none">привязать</a>`
-            : `<span class="state warn">привязать</span>`}</div>`;
+            rel="noopener" style="text-decoration:none">${L("ui.link")}</a>`
+            : `<span class="state warn">${L("ui.link")}</span>`}</div>`;
       }
       // от чего отказались при разборе конфликта. Решение человека, но
       // невидимое и необратимое решение — это ловушка: одно нажатие мимо,
       // и кампания пропадает молча. Показываем и даём вернуть
       for (const c of (plan.refused || [])) {
-        rows += `<div class="gr"><span class="win">отказ</span>
+        rows += `<div class="gr"><span class="win">${L("ui.dropped")}</span>
           <div class="camp">${art("xs", c.game, c.box_art, c.game_id)}
             <span class="t">${esc(c.game)}</span>
-            <span class="s">${esc(c.campaign)} · ${hours(c.minutes)} эфира</span></div>
+            <span class="s">${esc(c.campaign)} · ${hours(c.minutes)} ${L("ui.of_live_time")}</span></div>
           ${slackCell(null)}<span class="dl">${clock(c.deadline)}</span>
-          <button class="state" data-return="${esc(c.id)}">вернуть</button></div>`;
+          <button class="state" data-return="${esc(c.id)}">${L("ui.restore")}</button></div>`;
       }
       // Фармить нельзя вовсе: по замерам канала с этой кампанией не бывает.
       // В плане её нет намеренно — планировать «по проценту в сутки» значило бы
       // выдумывать работу, — но причина видна, и по ней понятно, ждать или нет
       for (const c of (plan.waiting || [])) {
-        rows += `<div class="gr"><span class="win">ждёт эфира</span>
+        rows += `<div class="gr"><span class="win">${L("ui.off_air")}</span>
           <div class="camp">${art("xs", c.game, c.box_art, c.game_id)}
             <span class="t">${esc(c.game)}</span>
             <span class="s warn">${esc(c.campaign)} · ${esc(c.reason)}</span></div>
           ${slackCell(null)}<span class="dl">${clock(c.deadline)}</span>
-          <span class="state warn">ждёт</span></div>`;
+          <span class="state warn">${L("ui.waiting")}</span></div>`;
       }
       // отложенные обходчиком: Twitch считает время, но дроп не отдаёт.
       // Окно ушло другой кампании, но пропасть с экрана они не должны
       for (const c of (plan.stuck || [])) {
-        rows += `<div class="gr bad"><span class="win">до ${hhmm(c.until)}</span>
+        rows += `<div class="gr bad"><span class="win">${L("ui.until")} ${hhmm(c.until)}</span>
           <div class="camp">${art("xs", c.game, c.box_art, c.game_id)}
             <span class="t">${esc(c.game)}</span>
-            <span class="s warn">${esc(c.reason || "отложена")} — вернусь позже</span></div>
+            <span class="s warn">${esc(c.reason || L("ui.postponed"))} — ${L("ui.will_retry_later")}</span></div>
           ${slackCell(null)}<span class="dl">${c.deadline ? clock(c.deadline) : "—"}</span>
           ${c.link ? `<a class="state bad" href="${esc(c.link)}" target="_blank"
-            rel="noopener" style="text-decoration:none">проверить привязку</a>`
-            : `<span class="state bad">отложена</span>`}</div>`;
+            rel="noopener" style="text-decoration:none">${L("ui.check_the_link")}</a>`
+            : `<span class="state bad">${L("ui.postponed")}</span>`}</div>`;
       }
     }
   }
@@ -1453,23 +1503,23 @@ function renderPlan(plan) {
 
   $("schedBody").innerHTML = `
     <div class="summary">
-      <div class="cell"><div class="label">эфира на плане</div><b>${hm(work)}</b>
-        <small>${plan.tasks.length} ${plural(plan.tasks.length, "кампания", "кампании", "кампаний")},
-          ${games} ${plural(games, "игра", "игры", "игр")}</small></div>
+      <div class="cell"><div class="label">${L("ui.live_time_planned")}</div><b>${hm(work)}</b>
+        <small>${plan.tasks.length} ${pl(plan.tasks.length, "plural.campaign")},
+          ${games} ${pl(games, "plural.game")}</small></div>
       <div class="cell ${plan.shortfalls.some(s => s.drops && !s.reachable) ? "bad"
           : plan.shortfalls.length ? "warn" : ""}">
-        <div class="label">влезает не целиком</div>
+        <div class="label">${L("ui.doesnt_fully_fit")}</div>
         <b>${plan.shortfalls.length}</b>
         <small>${nearest
-          ? esc(nearest.game) + " · возьмём " + nearest.reachable + " из " + nearest.drops
-          : "всё помещается"}</small></div>
-      <div class="cell ${plan.unlinked.length ? "warn" : ""}"><div class="label">без привязки</div>
+          ? esc(nearest.game) + " · " + L("ui.expected_drops", {reachable: nearest.reachable, total: nearest.drops})
+          : L("ui.everything_fits")}</small></div>
+      <div class="cell ${plan.unlinked.length ? "warn" : ""}"><div class="label">${L("ui.not_linked")}</div>
         <b>${plan.unlinked.length}</b>
-        <small>${plan.unlinked.length ? "прогресс = 0" : "все аккаунты привязаны"}</small></div>
+        <small>${plan.unlinked.length ? L("ui.progress_0") : L("ui.all_accounts_linked")}</small></div>
     </div>
 
-    <div class="board-h"><span class="label">график смен</span>
-      <span class="aside">14 дней вперёд, по эфирному времени: кампании идут вперемешку</span>
+    <div class="board-h"><span class="label">${L("ui.shift_schedule")}</span>
+      <span class="aside">${L("ui.schedule_horizon")}</span>
       <div style="flex:1 1 auto"></div>
       <div class="chips">${chips.map(([id, name, n]) => `<button class="btn sm${
         schedFilter === id ? " on" : ""}" data-filter="${id}">${name}${
@@ -1478,23 +1528,22 @@ function renderPlan(plan) {
     ${gantt(plan, shown)}
 
     ${rows ? `<div class="grid">
-      <div class="gh"><span>когда</span><span>кампания</span><span>запас до дедлайна</span>
-        <span>дедлайн</span><span>статус</span></div>${rows}</div>`
+      <div class="gh"><span>${L("ui.when")}</span><span>${L("ui.campaign")}</span>
+        <span>${L("ui.slack_to_deadline")}</span>
+        <span>${L("ui.deadline")}</span><span>${L("ui.status")}</span></div>${rows}</div>`
       : `<div class="nothing"><div class="void"><h2>${schedFilter === "risk"
-        ? "Всё помещается" : schedFilter === "done" ? "Закрытых пока нет" : "Фармить нечего"}</h2>
+        ? L("ui.no_risk_title") : schedFilter === "done" ? L("ui.nothing_finished_yet")
+        : L("ui.nothing_to_farm")}</h2>
         <p>${schedFilter === "risk"
-        ? "Ни одна кампания не упирается в дедлайн: запас есть у всех."
-        : schedFilter === "done" ? "Сюда попадают кампании, по которым забрано всё."
-        : "По играм из списка активных кампаний сейчас нет — открывшуюся заметит обход."}</p>
+        ? L("ui.no_campaign_is_up_against_its")
+        : schedFilter === "done" ? L("ui.campaigns_land_here_once_everything_in")
+        : L("ui.your_games_have_no_active_campaigns")}</p>
         </div></div>`}
 
-    ${rare ? `<div class="note-under">Запас считается по накопленной статистике эфира:
-      у ${esc(rare.game)} стримы с дропсами идут около ${Math.round(rare.availability * 24)} ч
-      в сутки, поэтому ${hours(rare.minutes)} эфира растянутся
-      на ${wall(rare.minutes / rare.availability)} календарного времени.</div>` : ""}`;
+    ${rare ? `<div class="note-under">${L("ui.slack_is_based_on_collected_live", {game: esc(rare.game), hours: Math.round(rare.availability * 24), duration: hours(rare.minutes), elapsed: wall(rare.minutes / rare.availability)})}</div>` : ""}`;
 
   $("schedBody").querySelectorAll("[data-return]").forEach(b => b.onclick = async () => {
-    b.textContent = "возвращаю…";
+    b.textContent = L("ui.restoring");
     await fetch("/api/decide/" + b.dataset.return, { method: "DELETE" });
     planCache = null;
     tick();
@@ -1530,11 +1579,11 @@ function ganttRow(blocks, deadline, t0, span, tone) {
     return `<i class="bar ${tone}" style="left:${left}%;width:${
       Math.max(0.6, right - left)}%;height:${thick}%"
       title="${esc(b.game)} · ${esc(b.campaign)}\n${clock(b.start)} — ${clock(b.end)}\n${
-        hours(b.minutes)} эфира, ${Math.round((b.share || 1) * 100)}% окна"></i>`;
+        esc(hours(b.minutes))} ${esc(L("ui.watch_time"))}, ${Math.round((b.share || 1) * 100)}% ${esc(L("ui.of_the_window"))}"></i>`;
   }).join("");
   const mark = deadline && +new Date(deadline) <= t0 + span
     ? `<i class="dl-mark" style="left:${at(+new Date(deadline))}%"
-         title="дедлайн ${clock(deadline)}"></i>` : "";
+         title="${esc(L("ui.deadline"))} ${clock(deadline)}"></i>` : "";
   return bars + mark;
 }
 
@@ -1561,9 +1610,9 @@ function gantt(plan, shown) {
     // Ближайшая полночь может оказаться в паре часов от старта — тогда её
     // подпись садится поверх «сейчас». Линию оставляем, подпись убираем:
     // без неё сетка читается, а поверх друг друга не читается ничего
-    ticks.push(`<i class="tick" style="left:${left}%"></i>${left < 6 ? "" :
+    ticks.push(`<i class="tick" style="left:${left}%"></i>${left < 16 || left > 96 ? "" :
       `<em class="tick-t" style="left:${left}%">${
-        new Date(d).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" })}</em>`}`);
+        new Date(d).toLocaleDateString(LOC, { day: "2-digit", month: "2-digit" })}</em>`}`);
   }
 
   const rows = shown.map(s => {
@@ -1579,16 +1628,14 @@ function gantt(plan, shown) {
         <span class="t">${esc(t.game)}</span></div>
       <div class="gan-t">${mine.length
         ? ganttRow(mine, t.deadline, t0, span, tone)
-        : `<span class="gan-none">нет окна</span>`}</div></div>`;
+        : `<span class="gan-none">${L("ui.no_window")}</span>`}</div></div>`;
   }).join("");
 
   return `<div class="gantt">
-    <div class="gan-r gan-h"><div class="gan-n">кампания</div>
-      <div class="gan-t">${ticks.join("")}<em class="tick-t now">сейчас</em></div></div>
+    <div class="gan-r gan-h"><div class="gan-n">${L("ui.campaign")}</div>
+      <div class="gan-t">${ticks.join("")}<em class="tick-t now">${L("ui.current_time")}</em></div></div>
     ${rows}
-    <div class="gan-legend">Полоса — когда идёт просмотр, её толщина — какая доля
-      эфира достаётся кампании: эфир делится, поэтому полосы и пересекаются.
-      Штрих — дедлайн.</div></div>`;
+    <div class="gan-legend">${L("ui.a_bar_shows_when_watching_happens")}</div></div>`;
 }
 
 /* ---------- Мои игры ----------
@@ -1607,22 +1654,23 @@ let wlDirty = null;     // {game_id, from} — что переехало и от
 let wlPreview = null;   // план, каким он станет после «Применить»
 
 function wlPlace(n, total) {
-  return n === 1 ? "станет первым" : n === total ? "станет последним" : `будет ${n}-й`;
+  return n === 1 ? L("ui.becomes_first") : n === total ? L("ui.becomes_last")
+    : L("ui.becomes_position", {position: n});
 }
 
 function wlRow(g, index, total) {
   const share = g.availability;
-  const airtime = share === null ? "нет замеров"
+  const airtime = share === null ? L("ui.no_samples")
     : `${hours(Math.round(share * 1440))}${g.samples ? ` · ${g.samples} ${
-        plural(g.samples, "замер", "замера", "замеров")}` : ""}`;
+        pl(g.samples, "plural.sample")}` : ""}`;
   const cls = share === null ? "none" : share < 0.3 ? "thin" : "";
   const state = wlState(g);
   return `<div class="wr" data-row="${esc(g.game_id)}" data-index="${index}" tabindex="0">
-    <button class="grip" data-grip="${esc(g.game_id)}" title="Тащи или Alt+↑↓"
-      aria-label="Переместить ${esc(g.name)}">${GRIP}</button>
+    <button class="grip" data-grip="${esc(g.game_id)}" title="${esc(L("ui.drag_or_alt"))}"
+      aria-label="${esc(L("ui.move"))} ${esc(g.name)}">${GRIP}</button>
     <input class="num" data-pos="${esc(g.game_id)}" value="${index + 1}"
-      inputmode="numeric" autocomplete="off" title="Впиши номер и нажми Enter"
-      aria-label="Место ${esc(g.name)} в списке">
+      inputmode="numeric" autocomplete="off" title="${esc(L("ui.type_a_number_and_press_enter"))}"
+      aria-label="${esc(L("ui.position_of_game", {game: g.name}))}">
     <div class="who2">${art("xs", g.name, g.box_art, g.game_id)}
       <div style="min-width:0"><div class="t">${esc(g.name)}</div>
         ${state.sub ? `<div class="s ${state.dim ? "dim" : ""}">${state.sub}</div>` : ""}</div></div>
@@ -1630,7 +1678,7 @@ function wlRow(g, index, total) {
       share === null ? 0 : Math.round(share * 100)}%"></i></div><em>${airtime}</em></div>
     <span class="state ${state.tone}">${state.word}</span>
     <button class="btn sm danger" data-rm="${esc(g.game_id)}"
-      style="font-size:10px;letter-spacing:.12em;text-transform:uppercase">убрать</button></div>`;
+      style="font-size:10px;letter-spacing:.12em;text-transform:uppercase">${L("ui.remove")}</button></div>`;
 }
 
 /* Что с игрой происходит прямо сейчас. Берётся из плана, а не из вотчлиста:
@@ -1639,27 +1687,30 @@ function wlState(g) {
   const plan = planCache;
   if (!plan) return { word: "", tone: "", sub: "" };
   if (plan.unlinked.some(c => c.game_id === g.game_id)) {
-    return { word: "привязать", tone: "warn", sub: "аккаунт не привязан — прогресс 0" };
+    return { word: L("ui.link"), tone: "warn",
+             sub: L("ui.account_not_linked_progress_0") };
   }
   const gap = plan.shortfalls.find(s => s.game === g.name);
   if (gap) {
     return gap.drops && !gap.reachable
-      ? { word: "не успеваем", tone: "bad", sub: "" }
-      : { word: "не целиком", tone: "warn",
-          sub: `возьмём ${gap.reachable} из ${gap.drops}` };
+      ? { word: L("ui.wont_make_it"), tone: "bad", sub: "" }
+      : { word: L("ui.partial"), tone: "warn",
+          sub: L("ui.expected_drops", {reachable: gap.reachable, total: gap.drops}) };
   }
   if ((plan.waiting || []).some(c => c.game_id === g.game_id)) {
-    return { word: "ждёт эфира", tone: "warn", sub: "нужных каналов нет в эфире" };
+    return { word: L("ui.off_air"), tone: "warn",
+             sub: L("ui.the_right_channels_arent_live") };
   }
   // «фармится» — про то, что правда в эфире: голова плана может стоять без
   // канала, а кампании теперь идут вперемешку, и первый блок больше не значит
   // «сейчас смотрим именно это»
   if (farmingNow && plan.tasks.some(t => t.game_id === g.game_id && t.campaign === farmingNow)) {
-    return { word: "фармится", tone: "on", sub: "" };
+    return { word: L("ui.farming"), tone: "on", sub: "" };
   }
-  if (plan.tasks.some(t => t.game_id === g.game_id)) return { word: "в плане", tone: "", sub: "" };
-  if (plan.done.some(c => c.game_id === g.game_id)) return { word: "закрыта", tone: "", sub: "" };
-  return { word: "ждёт", tone: "", sub: "кампаний нет — сообщу, когда откроется", dim: true };
+  if (plan.tasks.some(t => t.game_id === g.game_id)) return { word: L("ui.planned"), tone: "", sub: "" };
+  if (plan.done.some(c => c.game_id === g.game_id)) return { word: L("ui.closed"), tone: "", sub: "" };
+  return { word: L("ui.waiting"), tone: "",
+           sub: L("ui.no_campaigns_ill_tell_you_when"), dim: true };
 }
 
 /* Цена изменения: сравниваем запас по нынешнему плану и по тому, каким он
@@ -1679,25 +1730,23 @@ function wlPrice() {
   const место = wlRows.findIndex(g => g.game_id === wlDirty.game_id) + 1;
 
   const вниз = дельты.find(d => d.delta < 0);
-  const куда = место === 1 ? "станет первой" : `встанет ${место}-й`;
+  const куда = место === 1 ? L("ui.move_to_first") : L("ui.moves_to_position", {position: место});
   const рассказ = !дельты.length
-    ? `${esc(кто.name)} ${куда}. График от этого не изменится: окна распределяет дедлайн,
-       а порядок решает только ничью.`
+    ? L("ui.move_priority_unchanged", {game: esc(кто.name), position: куда})
     : вниз
-    ? `${esc(кто.name)} ${куда} — при споре за окно она забирает время
-       у ${esc(вниз.game)}, и запас ${esc(вниз.game)} падает.`
-    : `${esc(кто.name)} ${куда}. Ничей запас от этого не пострадал — окна просто легли плотнее.`;
+    ? L("ui.move_priority_cost", {game: esc(кто.name), position: куда, rival: esc(вниз.game)})
+    : L("ui.move_priority_free", {game: esc(кто.name), position: куда});
 
-  return `<div class="box"><div class="label">что меняет порядок</div>
+  return `<div class="box"><div class="label">${L("ui.what_the_order_changes")}</div>
     <p>${рассказ}</p>
     <div style="margin-top:12px">
       ${дельты.map(d => `<div class="price"><span>${esc(d.game)}</span>
         <em class="${d.delta > 0 ? "up" : "down"}">${d.delta > 0 ? "+" : "−"}${
           hours(Math.abs(d.delta))}</em></div>`).join("")
-        || `<div class="price"><span>Все игры</span><em>без изменений</em></div>`}
+        || `<div class="price"><span>${L("ui.all_games")}</span><em>${L("ui.no_change")}</em></div>`}
     </div>
-    <div class="acts"><button class="btn primary sm" id="wlApply">Применить</button>
-      <button class="btn sm" id="wlUndo">Отмена</button></div></div>`;
+    <div class="acts"><button class="btn primary sm" id="wlApply">${L("ui.apply")}</button>
+      <button class="btn sm" id="wlUndo">${L("ui.undo")}</button></div></div>`;
 }
 
 async function wlLoadPreview() {
@@ -1717,26 +1766,22 @@ function paintGames() {
 
   $("gamesBody").innerHTML = total ? `
     <div class="wl" id="wlList">
-      <div class="wh"><span></span><span>№</span><span>игра</span>
-        <span>эфир в сутки</span><span>сейчас</span><span></span></div>
+      <div class="wh"><span></span><span>№</span><span>${L("ui.game")}</span>
+        <span>${L("ui.live_per_day")}</span><span>${L("ui.current_time")}</span><span></span></div>
       ${видно.map((g, i) => wlRow(g, i, total)).join("")}
       ${хвост.length ? `<button class="wl-tail" id="wlMore">${WL_HEAD + 1}–${total} ·
         ${хвост.map(g => esc(g.name)).join(", ")}</button>` : ""}
     </div>
-    <div class="note-under">Порядок сохраняется сразу. График пересчитывается после
-      «Применить».</div>`
-    : `<div class="nothing"><div class="void"><h2>Список пуст</h2>
-        <p>Добавь игру — следить можно и за той, по которой кампаний ещё нет:
-           обход сам заметит, когда она откроется.</p></div></div>`;
+    <div class="note-under">${L("ui.order_saved")}</div>`
+    : `<div class="nothing"><div class="void"><h2>${L("ui.the_list_is_empty")}</h2>
+        <p>${L("ui.add_a_game_you_can_watch")}</p></div></div>`;
 
   $("rail").innerHTML = `<div class="rail-in">
     ${wlPrice()}
     <div class="addrow" style="border:0;padding:0">
-      <input id="newGame" placeholder="Название игры, например Rust" autocomplete="off">
-      <button class="btn primary" id="addGame">Добавить</button></div>
-    <div class="note" id="addNote" style="padding:0">Поле подсказывает игры, по которым
-      дропсы идут прямо сейчас. Любую другую можно добавить заранее — сканер сам
-      заметит, когда по ней откроется кампания.</div></div>`;
+      <input id="newGame" placeholder="${esc(L("ui.game_name_e_g_rust"))}" autocomplete="off">
+      <button class="btn primary" id="addGame">${L("ui.add")}</button></div>
+    <div class="note" id="addNote" style="padding:0">${L("ui.the_field_suggests_games_with_drops")}</div></div>`;
 
   wireGames();
 }
@@ -1745,7 +1790,7 @@ function wireGames() {
   const more = $("wlMore");
   if (more) more.onclick = () => { wlOpen = true; paintGames(); };
   $("addGame").onclick = () => addGame($("newGame"), $("addNote"), renderGames);
-  $("newGame").onkeydown = (e) => { if (e.key === "Enter") $("addGame").click(); };
+  $("newGame").onkeydown = (e) => { if (!e.isComposing && e.key === "Enter") $("addGame").click(); };
   hintGames($("newGame"));
 
   $("gamesBody").querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
@@ -1755,7 +1800,7 @@ function wireGames() {
 
   const apply = $("wlApply");
   if (apply) apply.onclick = async () => {
-    apply.textContent = "Пересчёт…";
+    apply.textContent = L("ui.replanning");
     planCache = await get("/api/replan", { method: "POST" });
     wlDirty = wlPreview = null;
     paintGames();
@@ -1789,7 +1834,7 @@ function wireGames() {
       moveGame(field.dataset.pos, n);
     };
     field.onkeydown = (e) => {
-      if (e.key === "Enter") { e.preventDefault(); field.blur(); }
+      if (!e.isComposing && e.key === "Enter") { e.preventDefault(); field.blur(); }
       if (e.key === "Escape") { field.value = was; field.blur(); }
     };
     field.onblur = go;
@@ -1893,10 +1938,10 @@ function startDrag(event, gameId) {
 async function renderGames() {
   wlRows = await get("/api/watchlist");
   wlOpen = wlRows.length <= WL_HEAD;
-  $("screenName").textContent = "Мои игры";
+  $("screenName").textContent = L("ui.my_games");
   $("screenStamp").textContent = wlRows.length
-    ? `${wlRows.length} ${plural(wlRows.length, "игра", "игры", "игр")}` : "";
-  screenActions(`<button class="btn sm" id="wlReset">Сбросить порядок</button>`);
+    ? `${wlRows.length} ${pl(wlRows.length, "plural.game")}` : "";
+  screenActions(`<button class="btn sm" id="wlReset">${L("ui.reset_order")}</button>`);
   $("wlReset").onclick = async () => {
     // сброс — это порядок добавления: он и есть «я ничего не расставлял»
     const было = wlRows.map(g => g.game_id).join();
@@ -1939,9 +1984,9 @@ async function renderInventory() {
       t.hidden = true;
     });
   }
-  $("screenAside").textContent = "что уже получено и сколько это стоило эфира";
-  screenActions(`<button class="btn sm" id="invExport">Экспорт в CSV</button>
-    ${lastShell.server_mode ? "" : '<button class="btn sm" id="invFolder">Открыть папку data</button>'}`);
+  $("screenAside").textContent = L("ui.what_youve_received_and_how_much");
+  screenActions(`<button class="btn sm" id="invExport">${L("ui.export_csv")}</button>
+    ${lastShell.server_mode ? "" : `<button class="btn sm" id="invFolder">${L("ui.open_data_folder")}</button>`}`);
   $("invExport").onclick = exportInventory;
   if ($("invFolder")) $("invFolder").onclick = () => fetch("/api/data/open", { method: "POST" });
   paintInventory();
@@ -1961,48 +2006,45 @@ function paintInventory() {
 
   $("invBody").innerHTML = `
     <div class="summary four">
-      <div class="cell"><b>${t.rewards}</b><small>наград на аккаунте</small></div>
-      <div class="cell"><b>${hours(t.minutes)}</b><small>эфира отфармлено</small></div>
-      <div class="cell"><b>${t.games}</b><small>${plural(t.games, "игра", "игры", "игр")}</small></div>
-      <div class="cell"><b>${hours(t.minutes_week)}</b><small>за последние 7 дней</small></div>
+      <div class="cell"><b>${t.rewards}</b><small>${L("ui.rewards_on_the_account")}</small></div>
+      <div class="cell"><b>${hours(t.minutes)}</b><small>${L("ui.live_time_farmed")}</small></div>
+      <div class="cell"><b>${t.games}</b><small>${pl(t.games, "plural.game")}</small></div>
+      <div class="cell"><b>${hours(t.minutes_week)}</b><small>${L("ui.in_the_last_7_days")}</small></div>
     </div>
 
-    ${rewards.length ? `<div class="sect"><div class="label">награды с twitch${
+    ${rewards.length ? `<div class="sect"><div class="label">${L("ui.twitch_rewards")}${
         t.new ? `<span class="state ok"><i class="dot"></i>${t.new} ${
-          plural(t.new, "новая", "новые", "новых")}</span>` : ""}</div>
-      <span class="s">всё, что аккаунт получил за всё время — и до «Вахты» тоже.
-        Игру Twitch у наград не отдаёт: она появляется там, где награда сошлась
-        с кампанией, которую «Вахта» видела. Остальное можно вписать руками —
-        обходы такую пометку не сотрут</span></div>
+          pl(t.new, "plural.new")}</span>` : ""}</div>
+      <span class="s">${L("ui.everything_the_account_has_ever_received")}</span></div>
       <div class="grid rew">
-      <div class="gh"><span>награда</span><span>игра</span><span>получена</span><span>всего</span></div>
+      <div class="gh"><span>${L("ui.reward")}</span><span>${L("ui.game")}</span>
+        <span>${L("ui.received")}</span><span>${L("ui.total")}</span></div>
       <datalist id="invGames">${known.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
       ${rewards.map(r => `<div class="gr${r.new ? " fresh" : ""}">
         <div class="camp">${art("xs", r.name, r.image, r.id)}
           <span class="t">${esc(r.name)}</span>${
-            r.new ? `<span class="mark">новое</span>` : ""}</div>
+            r.new ? `<span class="mark">${L("ui.new")}</span>` : ""}</div>
         <input class="pub${r.game ? "" : " none"}${r.by_hand ? " hand" : ""}"
           list="invGames" data-reward="${esc(r.id)}" value="${esc(r.game)}"
           placeholder="—" autocomplete="off" spellcheck="false"
-          title="${r.by_hand ? "вписано руками — сотри, чтобы вернуть автоматику"
-                             : "Twitch игру не отдаёт — впиши, если помнишь"}">
+          title="${esc(r.by_hand ? L("ui.typed_by_hand_clear_it_to")
+                             : L("ui.twitch_doesnt_give_the_game_type"))}">
         <span class="dl">${
           // с годом: в инвентаре лежат награды за все годы, и «12.03» без него
           // читается как «в этом марте». Дата есть у всех 137 наград Ксена,
           // но обещать её Twitch не обязан — отсюда прочерк
-          r.at ? new Date(r.at).toLocaleDateString("ru-RU") : "—"}</span>
+          r.at ? new Date(r.at).toLocaleDateString(LOC) : "—"}</span>
         <span class="dl">${r.count > 1 ? "×" + r.count : "1"}</span></div>`).join("")}</div>`
       : `<div class="nothing"><div class="void">
-          <h2>Пока пусто</h2>
-          <p>Здесь появится всё, что выдал Twitch: награды приходят в инвентарь
-             аккаунта, а не в «Вахту», — поэтому список честный даже за то время,
-             когда «Вахты» ещё не было.</p>
-          <div class="hint">фарм работает и с пустым инвентарём</div></div></div>`}
+          <h2>${L("ui.nothing_yet")}</h2>
+          <p>${L("ui.everything_twitch_has_given_you_will")}</p>
+          <div class="hint">${L("ui.farming_works_with_an_empty_inventory")}</div></div></div>`}
 
-    ${games.length ? `<div class="sect"><div class="label">сколько это стоило</div>
-      <span class="s">часов эфира и доли времени в инвентаре Twitch нет — это наше</span></div>
+    ${games.length ? `<div class="sect"><div class="label">${L("ui.what_it_took")}</div>
+      <span class="s">${L("ui.twitchs_inventory_has_no_live_hours")}</span></div>
       <div class="grid inv">
-      <div class="gh"><span>игра</span><span>доля эфира</span><span>часы</span><span>дропы</span></div>
+      <div class="gh"><span>${L("ui.game")}</span><span>${L("ui.share_of_live_time")}</span>
+        <span>${L("ui.hours")}</span><span>${L("ui.drops")}</span></div>
       ${games.map(g => `<div class="gr ${g.game_id === invPick ? "on" : ""}"
         data-game="${esc(g.game_id)}" role="button" tabindex="0">
         <div class="camp">${art("xs", g.name, g.box_art, g.game_id)}
@@ -2014,10 +2056,8 @@ function paintInventory() {
 
     <div class="foot-note${invData.stale ? " warn" : ""}" id="invFoot">${invSaved
       || (invData.stale
-        ? `twitch не ответил — показываю свою копию из data/vahta.db${
-            invData.at ? ", последний раз обновлена " + hhmm(invData.at) : ""}`
-        : `своя копия инвентаря${invData.at ? " · обновлена " + hhmm(invData.at) : ""} ·
-           часы и доля эфира — только наши`)}</div>`;
+        ? L("ui.twitch_didnt_answer_showing_my_copy", {updated: invData.at ? L("ui.updated_at", {time:hhmm(invData.at)}) : ""})
+        : L("ui.local_copy_of_the_inventory_updated", {updated: invData.at ? L("ui.updated_time", {time:hhmm(invData.at)}) : ""}))}</div>`;
 
   $("rail").innerHTML = invPick ? invRail(games.find(g => g.game_id === invPick)) : "";
 
@@ -2037,7 +2077,7 @@ function paintInventory() {
     const was = field.value;
     field.onfocus = () => field.select();
     field.onkeydown = (e) => {
-      if (e.key === "Enter") { e.preventDefault(); field.blur(); }
+      if (!e.isComposing && e.key === "Enter") { e.preventDefault(); field.blur(); }
       if (e.key === "Escape") { field.value = was; field.blur(); }
     };
     field.onblur = async () => {
@@ -2052,8 +2092,8 @@ function paintInventory() {
       if (row) { row.game = answer.game; row.by_hand = answer.by_hand; }
       paintInventory();
       $("invFoot").textContent = answer.by_hand
-        ? "Игра вписана. Обходы её не сотрут — сотри поле, чтобы вернуть автоматику"
-        : "Пометка снята — игра снова подставляется по кампаниям";
+        ? L("ui.game_saved_checks_wont_overwrite_it")
+        : L("ui.cleared_the_game_is_matched_from");
     };
   });
 }
@@ -2062,34 +2102,38 @@ function invRail(g) {
   if (!g) return "";
   return `<div class="rail-in"><div class="box">
     <div class="label">${esc(g.name)}</div>
-    <p>${g.drops} ${plural(g.drops, "дроп", "дропа", "дропов")} за ${hours(g.minutes)} эфира,
-       ${g.campaigns} ${plural(g.campaigns, "кампания", "кампании", "кампаний")}.</p>
+    <p>${L("ui.history_totals", {drops: g.drops, duration: hours(g.minutes), campaigns: g.campaigns})}</p>
     <div style="margin-top:12px">${g.claims.map(c => `<div class="taken">
       <span class="grow">${esc(c.name)} · ${esc(c.campaign)}</span>
       <span class="at">${clock(c.at)}</span></div>`).join("")
-      || `<div class="taken"><span class="grow">часы есть, дропов пока нет</span></div>`}
+      || `<div class="taken"><span class="grow">${L("ui.hours_logged_no_drops_yet")}</span></div>`}
     </div>
-    <p>Здесь только то, что забрала сама «Вахта»: когда именно и какой ценой.
-       Что у тебя есть — в списке наград слева.</p></div></div>`;
+    <p>${L("ui.only_what_vahta_claimed_itself_when")}</p></div></div>`;
 }
 
 async function exportInventory() {
   const b = $("invExport");
-  b.textContent = "Сохраняю…";
+  b.textContent = L("ui.saving");
   try {
     const data = await saveInventory();
-    invSaved = lastShell.server_mode ? `скачано · ${data.name}` : `сохранено · data/${data.name} · ${data.rows} ${
-      plural(data.rows, "строка", "строки", "строк")}`;
+    invSaved = savedNote(data);
   } catch {
-    invSaved = "не вышло сохранить файл — папка data занята или закрыта на запись";
+    invSaved = SAVE_FAILED();
   }
-  b.textContent = "Экспорт в CSV";
+  b.textContent = L("ui.export_csv");
   $("invFoot").textContent = invSaved;
 }
 
+// что сказать про сохранённый экспорт: одно и то же с двух экранов
+const savedNote = (data) => lastShell.server_mode
+  ? `${L("ui.downloaded")} · ${data.name}`
+  : `${L("ui.saved")} · data/${data.name} · ${data.rows} ${
+      pl(data.rows, "plural.row")}`;
+const SAVE_FAILED = () => L("ui.couldnt_save_the_file_the_data");
+
 async function saveInventory() {
   const r = await fetch('/api/inventory/export', {method: 'POST'});
-  if (!r.ok) throw new Error('Не удалось выгрузить инвентарь');
+  if (!r.ok) throw new Error(L("ui.couldnt_export_the_inventory"));
   if (!lastShell.server_mode) return r.json();
   const blob = await r.blob();
   const name = /filename="?([^";]+)"?/.exec(r.headers.get('Content-Disposition') || '')?.[1] || 'inventory.csv';
@@ -2123,7 +2167,7 @@ async function renderCatalog() {
     rows.push({ game_id: g.game_id, game: g.name, box_art: g.box_art, name: "",
                 publisher: "", ends_at: "", linked: null, watched: true });
   }
-  rows.sort((a, b) => a.game.localeCompare(b.game, "ru") || a.name.localeCompare(b.name, "ru"));
+  rows.sort((a, b) => a.game.localeCompare(b.game, LANG) || a.name.localeCompare(b.name, LANG));
   catRows = rows;
   catAt = data.at || "";
 
@@ -2137,11 +2181,11 @@ async function renderCatalog() {
     data-filter="${key}">${text} <span style="color:var(--faint)">${counts[key]}</span></button>`;
 
   screenActions(`<div class="search">
-      <input id="catSearch" placeholder="Поиск по игре, кампании или издателю"
+      <input id="catSearch" placeholder="${esc(L("ui.search_games_campaigns_or_publishers"))}"
         autocomplete="off" value="${esc(catQuery)}">
-      <button class="clear" id="catClear"${catQuery ? "" : " hidden"}>× очистить</button></div>
-    ${chip("linkable", "Доступны мне")}${chip("unlinked", "Без привязки")}${
-      chip("watched", "В списке")}${chip("all", "Все")}`);
+      <button class="clear" id="catClear"${catQuery ? "" : " hidden"}>× ${L("ui.clear")}</button></div>
+    ${chip("linkable", L("ui.available_to_me"))}${chip("unlinked", L("ui.unlinked_filter"))}${
+      chip("watched", L("ui.on_my_list"))}${chip("all", L("ui.all"))}`);
   $("screenActions").classList.add("wide");
   $("headGap").hidden = true;
 
@@ -2171,28 +2215,26 @@ async function renderCatalog() {
    Трогает только таблицу — поле поиска живёт в шапке и фокус не теряет. */
 function paintCatalog() {
   if (!catRows) return;
-  const q = catQuery.trim().toLowerCase();
+  const q = catQuery.trim().toLocaleLowerCase(LOC);
   const shown = catRows.filter(c =>
     (catFilter === "all" || (catFilter === "linkable" ? c.linked
       : catFilter === "unlinked" ? c.linked === false : c.watched))
-    && (!q || `${c.game} ${c.name} ${c.publisher}`.toLowerCase().includes(q)));
+    && (!q || `${c.game} ${c.name} ${c.publisher}`.toLocaleLowerCase(LOC).includes(q)));
 
   const note = catFilter === "linkable"
-    ? `«Доступны мне» — кампании, где игровой аккаунт уже привязан к этому Twitch:
-       только они реально фармятся.`
+    ? L("ui.available_to_me_campaigns_where_a")
     : catFilter === "unlinked"
-    ? `«Без привязки» — то, что открывается за пять минут на сайте издателя. Пока
-       аккаунт не привязан, Twitch не засчитывает просмотр вообще: счётчик стоит на нуле.`
+    ? L("ui.not_linked_what_takes_five_minutes")
     : "";
 
   $("catBody").innerHTML = shown.length ? `
     <div class="grid cat">
-      <div class="gh"><span>игра / кампания</span><span>издатель</span><span>до</span>
-        <span>привязка</span><span></span></div>
+      <div class="gh"><span>${L("ui.game_campaign")}</span><span>${L("ui.publisher")}</span>
+        <span>${L("ui.ends")}</span><span>${L("ui.account_link_column")}</span><span></span></div>
       ${shown.map(catRow).join("")}</div>
     ${note ? `<div class="note-under">${note}</div>` : ""}
-    <div class="foot-note">показано ${shown.length} из ${catRows.length}${
-      catAt ? ` · последний обход ${hhmm(catAt)}` : ""}</div>`
+    <div class="foot-note">${L("ui.showing_shown_of_total", {shown: shown.length, total: catRows.length})}${
+      catAt ? L("ui.last_checked_time", {time: hhmm(catAt)}) : ""}</div>`
     : catEmpty(catQuery.trim());
 
   wireCatalog();
@@ -2203,12 +2245,12 @@ function catRow(c) {
   const soon = c.ends_at && (+new Date(c.ends_at) - Date.now()) / 60000 < SOON;
   const link = c.link_url || c.details_url;
   const bind = c.linked === null ? `<span class="state">—</span>`
-    : c.linked ? `<span class="state ok">привязан</span>`
-    : `<span class="state warn">нет · <a class="ln" href="${esc(link)}" target="_blank"
-         rel="noopener">ссылка →</a></span>`;
-  const sub = !c.name ? `<span class="s">активных кампаний нет</span>`
+    : c.linked ? `<span class="state ok">${L("ui.linked")}</span>`
+    : `<span class="state warn">${L("ui.no")} · <a class="ln" href="${esc(link)}" target="_blank"
+         rel="noopener">${L("ui.link_action")} →</a></span>`;
+  const sub = !c.name ? `<span class="s">${L("ui.no_active_campaigns")}</span>`
     : c.linked === false
-    ? `<span class="s warn">${esc(c.name)} · без привязки прогресс не пойдёт</span>`
+    ? `<span class="s warn">${esc(c.name)} · ${L("ui.no_progress_without_linking")}</span>`
     : `<span class="s">${esc(c.name)}</span>`;
   return `<div class="gr">
     <div class="camp">${art("xs", c.game, c.box_art, c.game_id)}
@@ -2216,26 +2258,21 @@ function catRow(c) {
     <span class="pub">${esc(c.publisher)}</span>
     <span class="dl${soon ? " soon" : ""}">${ends}</span>
     ${bind}
-    ${c.watched ? `<span class="state on">в списке</span>`
-      : `<button class="state" data-watch="${esc(c.game)}">следить</button>`}</div>`;
+    ${c.watched ? `<span class="state on">${L("ui.on_list")}</span>`
+      : `<button class="state" data-watch="${esc(c.game)}">${L("ui.watch")}</button>`}</div>`;
 }
 
 function catEmpty(q) {
   const linkable = catRows.filter(c => c.linked).length;
   return `<div class="nothing"><div class="void">
-    <h2>Ничего не нашёл</h2>
+    <h2>${L("ui.nothing_found")}</h2>
     <p>${q
-      ? `По запросу «${esc(q)}» активных кампаний нет — ни среди ${linkable} доступных,
-         ни среди ${catRows.length} всех. Возможно, кампания уже закончилась или ещё
-         не открылась.`
-      : `В этом фильтре пусто. Каталог знает ${catRows.length}
-         ${plural(catRows.length, "кампанию", "кампании", "кампаний")}, из них
-         ${linkable} с привязанным аккаунтом.`}</p>
+      ? L("ui.no_active_campaigns_match_query_neither", {query: esc(q), linked: linkable, total: catRows.length})
+      : L("ui.catalog_empty", {total: catRows.length, linked: linkable})}</p>
     <div class="acts">
-      ${q ? `<button class="btn primary" data-watch="${esc(q)}">Добавить в мои игры и ждать</button>` : ""}
-      <button class="btn" id="catReset">Сбросить фильтры</button></div>
-    <div class="hint">игру можно добавить заранее — обход сам заметит,
-      когда по ней откроется кампания</div></div></div>`;
+      ${q ? `<button class="btn primary" data-watch="${esc(q)}">${L("ui.add_to_my_games_and_wait")}</button>` : ""}
+      <button class="btn" id="catReset">${L("ui.reset_filters")}</button></div>
+    <div class="hint">${L("ui.you_can_add_a_game_ahead")}</div></div></div>`;
 }
 
 function wireCatalog() {
@@ -2247,14 +2284,14 @@ function wireCatalog() {
   };
   $("catBody").querySelectorAll("[data-watch]").forEach(b => b.onclick = async () => {
     const was = b.textContent;
-    b.textContent = "добавляю…";
+    b.textContent = L("ui.adding");
     const r = await fetch("/api/watchlist", { method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ game: b.dataset.watch }) });
     if (r.ok) { renderCatalog(); return; }
     const data = await r.json().catch(() => ({}));
     b.textContent = was;
-    alert(data.error || "Не вышло");
+    alert(data.error || L("ui.that_didnt_work"));
   });
 }
 
@@ -2273,21 +2310,19 @@ async function renderSettings() {
   ]);
   if (tw.pending) setCode = tw.pending;
 
-  $("screenAside").textContent = app.server_mode ? "служба работает на сервере" : "всё лежит на этом компьютере, в папке data";
+  $("screenAside").textContent = app.server_mode ? L("ui.the_service_runs_on_the_server")
+    : L("ui.everything_stays_on_this_computer_in");
   $("setBody").innerHTML = `<div class="set">
     <div class="col">${twitchPanel(tw)}${telegramPanel(tg)}${notifyPanel(app)}</div>
     <div class="col">${windowPanel(app)}${farmPanel(app)}</div></div>
-    <div class="pnl warn"><div class="label">риск, который надо назвать</div>
-      <p>Автоматизация просмотра формально противоречит условиям Twitch. Гарантий,
-         что аккаунт не заблокируют, нет ни у одной такой программы — держи ферму
-         на отдельном аккаунте. Twitch меняет внутренние интерфейсы, и программа
-         временами ломается — следи за релизами на GitHub.</p></div>
+    <div class="pnl warn"><div class="label">${L("ui.a_risk_worth_naming")}</div>
+      <p>${L("ui.automated_viewing_is_against_twitchs_terms")}</p></div>
     <div class="pnl"><div class="line">
-      <div class="grow"><div class="label">данные</div>
-        <p>Токен, история и статистика эфира лежат ${app.server_mode ? "на сервере, в папке" : "в папке"}
-           <span class="num">data</span> и никуда не отправляются.</p></div>
-      ${app.server_mode ? '<button class="btn" id="serverLogout">Выйти из панели</button>' : '<button class="btn" id="setFolder">Открыть папку</button>'}
-      <button class="btn" id="setExport">Экспорт инвентаря</button></div>
+      <div class="grow"><div class="label">${L("ui.data")}</div>
+        <p>${app.server_mode ? L("ui.data_server") : L("ui.data_local")}</p></div>
+      ${app.server_mode ? `<button class="btn" id="serverLogout">${L("ui.sign_out_of_the_panel")}</button>`
+        : `<button class="btn" id="setFolder">${L("ui.open_folder")}</button>`}
+      <button class="btn" id="setExport">${L("ui.export_inventory")}</button></div>
       <div class="foot-note" id="setFoot">${setNote}</div></div>
     ${updatePanel(app, lastShell)}`;
 
@@ -2296,113 +2331,142 @@ async function renderSettings() {
 
 function twitchPanel(tw) {
   const on = !!tw.login;
-  const state = on ? `<span class="state ok"><i class="dot"></i>подключён</span>`
-    : tw.pending ? `<span class="state warn"><i class="dot"></i>ждёт кода</span>`
-    : tw.error ? `<span class="state bad"><i class="dot"></i>код не подтверждён</span>`
-    : `<span class="state"><i class="dot"></i>не подключён</span>`;
+  const state = on ? `<span class="state ok"><i class="dot"></i>${L("ui.connected")}</span>`
+    : tw.pending ? `<span class="state warn"><i class="dot"></i>${L("ui.waiting_for_code")}</span>`
+    : tw.error ? `<span class="state bad"><i class="dot"></i>${L("ui.code_not_confirmed")}</span>`
+    : `<span class="state"><i class="dot"></i>${L("ui.not_connected")}</span>`;
 
   let body;
   if (on) {
     body = `<div class="line"><span class="avatar">${esc(initials(tw.login))}</span>
         <div class="grow"><h3>${esc(tw.login)}</h3>
-          <div class="sub">id ${esc(tw.user_id)} · вход по коду, пароль не хранится</div></div>
-        <button class="btn sm" id="twOut">Выйти</button></div>
-      <p>Держи отдельный аккаунт под ферму: если смотреть Twitch тем же аккаунтом
-         параллельно, прогресс дропов рассинхронится.</p>`;
+          <div class="sub">id ${esc(tw.user_id)} · ${L("ui.code_login_no_password_stored")}</div></div>
+        <button class="btn sm" id="twOut">${L("ui.log_out")}</button></div>
+      <p>${L("ui.keep_a_separate_account_for_farming")}</p>`;
   } else if (tw.pending) {
-    body = `<p>Открой <a class="lnk" href="${esc(tw.pending.verification_uri)}"
-        target="_blank" rel="noopener">${esc(tw.pending.verification_uri)}</a> и введи код.
-        Пароль здесь не вводится и не хранится.</p>
+    const uri = `<a class="lnk" href="${esc(tw.pending.verification_uri)}"
+        target="_blank" rel="noopener">${esc(tw.pending.verification_uri)}</a>`;
+    body = `<p>${L("ui.open_link_and_enter_the_code", {link: uri})}</p>
       <div class="codebox"><b>${esc(tw.pending.user_code)}</b>
-        <div class="s">код живёт до ${hhmm(tw.pending.expires_at)} · жду подтверждения,
-          экран обновится сам</div></div>`;
+        <div class="s">${L("ui.code_expires", {time: hhmm(tw.pending.expires_at)})}</div></div>`;
   } else if (tw.error) {
     // экран из login-error.png, но внутри карточки: отдельное окно — это вторая
     // поверхность со своим хозяйством, а сказать тут нужно ровно то же самое
-    body = `<h3>${/истёк/i.test(tw.error) ? "Время на ввод кода вышло" : "Вход не прошёл"}</h3>
-      <p>${/истёк/i.test(tw.error)
-        ? `Код живёт десять минут. Похоже, страница Twitch не была открыта или
-           подтверждение не дошло — программа ничего не сохранила, пароль она
-           и не спрашивает.`
+    const expired = tw.error_key === "service.code_expired";
+    body = `<h3>${expired ? L("ui.the_code_timed_out") : L("ui.login_failed")}</h3>
+      <p>${expired
+        ? L("ui.a_code_lives_for_ten_minutes")
         : esc(tw.error)}</p>
       ${setCode ? `<div class="codebox dead"><b>${esc(setCode.user_code)}</b>
-        <div class="s">истёк ${hhmm(setCode.expires_at)} ·
+        <div class="s">${L("ui.expired")} ${hhmm(setCode.expires_at)} ·
           ${esc(setCode.verification_uri.replace(/^https?:\/\//, ""))}</div></div>` : ""}
-      <div class="label" style="margin-top:18px">что проверить</div>
+      <div class="label" style="margin-top:18px">${L("ui.what_to_check")}</div>
       <ol class="steps">
-        <li>Открыта ли страница twitch.tv/activate в браузере</li>
-        <li>Тот ли аккаунт, который ты держишь под ферму</li>
-        <li>Не блокирует ли соединение VPN или файрвол</li></ol>
-      <div class="acts"><button class="btn primary" id="twIn">Получить новый код</button></div>`;
+        <li>${L("ui.that_twitch_tv_activate_is_open")}</li>
+        <li>${L("ui.that_its_the_account_you_keep")}</li>
+        <li>${L("ui.that_a_vpn_or_firewall_isnt")}</li></ol>
+      <div class="acts"><button class="btn primary" id="twIn">${L("ui.get_a_new_code")}</button></div>`;
   } else {
-    body = `<p>Без входа фарм не работает. Twitch выдаст короткий код, его нужно ввести
-        на его же сайте — пароль здесь не вводится и не хранится.</p>
-      <div class="acts"><button class="btn primary" id="twIn">Войти в Twitch</button></div>`;
+    body = `<p>${L("ui.farming_doesnt_work_without_a_login")}</p>
+      <div class="acts"><button class="btn primary" id="twIn">${L("ui.log_into_twitch")}</button></div>`;
   }
-  return `<div class="pnl"><div class="label">аккаунт twitch ${state}</div>${body}</div>`;
+  return `<div class="pnl"><div class="label">${L("ui.twitch_account")} ${state}</div>${body}</div>`;
 }
 
 function telegramPanel(tg) {
-  const state = !tg.configured ? `<span class="state">не настроен</span>`
-    : !tg.running ? `<span class="state warn"><i class="dot"></i>токен есть, бот не поднят</span>`
-    : !tg.owner ? `<span class="state warn"><i class="dot"></i>ждёт /start</span>`
-    : `<span class="state ok"><i class="dot"></i>на связи</span>`;
+  const state = !tg.configured ? `<span class="state">${L("ui.not_set_up")}</span>`
+    : !tg.running ? `<span class="state warn"><i class="dot"></i>${L("ui.token_saved_bot_not_running")}</span>`
+    : !tg.owner ? `<span class="state warn"><i class="dot"></i>${L("ui.waiting_for_start")}</span>`
+    : `<span class="state ok"><i class="dot"></i>${L("ui.bot_connected")}</span>`;
   const body = tg.configured
     ? `<div class="line"><div class="grow">
-         <h3>Токен сохранён <span class="num">${esc(tg.hint)}</span></h3>
+         <h3>${L("ui.token_saved")} <span class="num">${esc(tg.hint)}</span></h3>
          <div class="sub">${tg.username ? "@" + esc(tg.username) + " · " : ""}${
-           tg.owner ? "владелец назначен" : "напиши боту /start"}</div></div>
-       <button class="btn sm" id="tgForget">Забыть</button></div>`
+           tg.owner ? L("ui.owner_set") : L("ui.send_the_bot_start")}</div></div>
+       <button class="btn sm" id="tgForget">${L("ui.forget")}</button></div>`
     : `<div class="field">
          <input id="tgToken" type="password" autocomplete="off" placeholder="1234567890:AA…">
-         <button class="btn" id="tgSave">Сохранить</button></div>`;
+         <button class="btn" id="tgSave">${L("ui.save")}</button></div>`;
+  const father = `<a class="lnk" href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a>`;
   return `<div class="pnl"><div class="label">telegram ${state}</div>${body}
-    <p id="tgNote">Бот свой, чужой сервер в переписке не участвует: токен берётся
-      у <a class="lnk" href="https://t.me/BotFather" target="_blank"
-      rel="noopener">@BotFather</a>. Первый, кто напишет <b>/start</b>, становится
-      владельцем — остальные чаты игнорируются.</p></div>`;
+    <p id="tgNote">${L("ui.bot_token_help", {bot: father})}</p></div>`;
 }
 
+/* Тема и язык. Названия языков не переводятся: кто не читает по-русски,
+   должен найти «English» и в русском интерфейсе. */
+const languagePicker = (id) => `<select class="language" id="${id}" aria-label="${esc(L("ui.language"))}">
+  ${Object.entries(languages).map(([code, name]) =>
+    `<option value="${code}" lang="${code}"${code === LANG ? " selected" : ""}>${esc(name)}</option>`).join("")}
+  </select>`;
+const pickers = (s) => `<div class="chips" id="themePick">
+    ${[["system", L("ui.system")], ["dark", L("ui.dark")], ["light", L("ui.light")]].map(
+      ([id, name]) => `<button class="btn sm${s.theme === id ? " on" : ""}"
+        data-theme="${id}">${name}</button>`).join("")}</div>
+  <label class="language-row">${L("ui.language")} ${languagePicker("langPick")}</label>`;
+
 function windowPanel(s) {
-  if (s.server_mode) return `<div class="pnl"><div class="label">тема и служба</div>
-    <div class="chips" id="themePick">${[["system", "Как в системе"], ["dark", "Тёмная"], ["light", "Светлая"]].map(
-    ([id, name]) => `<button class="btn sm${s.theme === id ? " on" : ""}" data-theme="${id}">${name}</button>`).join("")}</div>
-    <p>ВАХТА работает на сервере и запускается вместе с ним. Можно закрыть браузер и выключить компьютер — фарм продолжится.</p></div>`;
-  return `<div class="pnl"><div class="label">окно и тема</div>
-    <div class="chips" id="themePick">
-      ${[["system", "Как в системе"], ["dark", "Тёмная"], ["light", "Светлая"]].map(
-        ([id, name]) => `<button class="btn sm${s.theme === id ? " on" : ""}"
-          data-theme="${id}">${name}</button>`).join("")}</div>
+  if (s.server_mode) return `<div class="pnl"><div class="label">${L("ui.theme_language_and_service")}</div>
+    ${pickers(s)}
+    <p>${L("ui.vahta_runs_on_the_server_and")}</p></div>`;
+  return `<div class="pnl"><div class="label">${L("ui.window_theme_and_language")}</div>
+    ${pickers(s)}
     <div class="line" style="margin-top:18px">${sw("closeTray", s.close_to_tray,
-      "Закрытие окна сворачивает в трей", s.close_to_tray
-        ? "Фарм продолжается, выход — через меню иконки"
-        : "Крестик закрывает «Вахту» целиком, фарм останавливается")}</div>
-    <div class="line">${sw("autoRun", s.autostart, "Запускать вместе с Windows",
-      "Ярлык в реестре пользователя, без прав администратора")}</div>
+      L("ui.closing_the_window_minimizes_to_tray"), s.close_to_tray
+        ? L("ui.farming_continues_quit_from_the_tray")
+        : L("ui.closing_quits_vahta_entirely_and_stops"))}</div>
+    <div class="line">${sw("autoRun", s.autostart, L("ui.start_with_windows"),
+      L("ui.a_user_registry_entry_no_admin"))}</div>
     ${s.autostart ? `<div class="line">${sw("winAuto", s.window_on_autostart,
-      "И открывать окно", "Иначе при входе в систему «Вахта» уходит в трей молча")}</div>` : ""}
-    <p>Закрытое окно освобождает около 460 МБ — поэтому крестик его уничтожает,
-      а не прячет. Службы и фарма это не касается.</p></div>`;
+      L("ui.and_open_the_window"),
+      L("ui.otherwise_vahta_goes_quietly_to_the"))}</div>` : ""}
+    <p>${L("ui.a_closed_window_frees_about_460")}</p></div>`;
+}
+
+function notifyPanel(s) {
+  if (s.server_mode) return `<div class="pnl"><div class="label">${L("ui.notifications")}</div>
+    <p>${L("ui.events_show_in_the_open_panel")}</p></div>`;
+  const on = s.notifications && s.available;
+  const state = !s.available ? `<span class="state">${L("ui.nothing_to_show_them_with")}</span>`
+    : s.notifications ? `<span class="state ok"><i class="dot"></i>${L("ui.on")}</span>`
+    : `<span class="state">${L("ui.off")}</span>`;
+  return `<div class="pnl"><div class="label">${L("ui.notifications")} ${state}</div>
+    <div class="line">${sw("ntfOn", s.notifications, L("ui.show_notifications"),
+      s.available ? L("ui.claimed_drops_opened_campaigns_conflicts_an")
+                  : L("ui.vahta_is_running_without_a_tray"))}
+      <button class="btn sm" id="ntfTest" ${on ? "" : "disabled"}>${L("ui.test")}</button></div>
+    <p id="ntfNote">${L("ui.windows_mutes_notifications_in_fullscreen_games")}</p></div>`;
+}
+
+/* Кампании без привязанного игрового аккаунта. Переключатель, а не решение
+   в коде, потому что вопрос открыт: Twitch пишет, что дроп можно заработать
+   до привязки, а мы один раз видели, что дроп-сессия по такой кампании
+   не открывается вовсе. Врать в обе стороны нельзя, поэтому здесь сказано
+   ровно то, что известно, и выбор оставлен человеку. */
+function farmPanel(s) {
+  return `<div class="pnl"><div class="label">${L("ui.campaigns_without_a_link")}${s.farm_unlinked
+      ? `<span class="state warn"><i class="dot"></i>${L("ui.farmed")}</span>`
+      : `<span class="state">${L("ui.skipped")}</span>`}</div>
+    <div class="line">${sw("farmLoose", s.farm_unlinked,
+      L("ui.watch_campaigns_without_a_linked_game"),
+      s.farm_unlinked ? L("ui.the_item_only_arrives_after_linking")
+                      : L("ui.skipped_vahtas_default"))}</div>
+    <p>${L("ui.twitch_says_a_drop_can_be")}</p></div>`;
 }
 
 function updatePanel(s, shell) {
-  if (s.server_mode) return `<div class="pnl"><div class="label">обновления</div>
-    <p>Серверная ВАХТА обновляется пересборкой Docker-образа. Вход в Twitch, список игр и история сохраняются отдельно от приложения.</p></div>`;
+  if (s.server_mode) return `<div class="pnl"><div class="label">${L("ui.updates")}</div>
+    <p>${L("ui.server_vahta_is_updated_by_rebuilding")}</p></div>`;
   const waiting = shell.update_ready;
-  const state = !s.auto_update ? `<span class="state">только плашка</span>`
-    : waiting ? `<span class="state warn"><i class="dot"></i>ждёт паузы в фарме</span>`
-    : `<span class="state ok"><i class="dot"></i>ставятся сами</span>`;
-  return `<div class="pnl"><div class="label">обновления ${state}</div>
-    <div class="line">${sw("updAuto", s.auto_update, "Ставить обновления самой",
-      waiting ? `Версия ${shell.update} скачана — встанет между ломтями фарма`
-              : "Тихо, без вопросов и без перезагрузки")}
-      ${waiting ? `<button class="btn sm primary" id="updNow">Поставить сейчас</button>`
-                : `<button class="btn sm" id="updCheck">Проверить</button>`}</div>
-    <p id="updNote">${updSaid || `«Вахта» смотрит релизы на GitHub раз в шесть часов. Файл качается
-      заранее и сверяется по хэшу, а ставится не сразу: посреди просмотра обновление
-      стоило бы минут, которые Twitch не вернёт, — поэтому момент выбирается между
-      ломтями фарма. Данные и вход в Twitch обновление не трогает.
-      Выключишь — останется плашка в статусной строке, как раньше.`}</p></div>`;
+  const state = !s.auto_update ? `<span class="state">${L("ui.notice_only")}</span>`
+    : waiting ? `<span class="state warn"><i class="dot"></i>${L("ui.waiting_for_a_break_in_farming")}</span>`
+    : `<span class="state ok"><i class="dot"></i>${L("ui.automatic")}</span>`;
+  return `<div class="pnl"><div class="label">${L("ui.updates")} ${state}</div>
+    <div class="line">${sw("updAuto", s.auto_update, L("ui.install_updates_automatically"),
+      waiting ? L("ui.update_pending", {version: esc(shell.update)})
+              : L("ui.quietly_no_questions_no_reboot"))}
+      ${waiting ? `<button class="btn sm primary" id="updNow">${L("ui.install_now")}</button>`
+                : `<button class="btn sm" id="updCheck">${L("ui.check")}</button>`}</div>
+    <p id="updNote">${updSaid || L("ui.vahta_checks_github_releases_every_six")}</p></div>`;
 }
 
 /* Что ответила последняя проверка обновлений. Живёт снаружи панели, потому что
@@ -2437,13 +2501,13 @@ function wireSettings() {
      сразу говорит, что занята. */
   on("updCheck", async () => {
     const btn = $("updCheck");
-    btn.textContent = "Проверяю…";
+    btn.textContent = L("ui.checking");
     btn.disabled = true;
     try {
       const r = await (await fetch("/api/update/check", { method: "POST" })).json();
       updSaid = esc(r.message);
     } catch (e) {
-      updSaid = "Проверить не вышло — служба не ответила";
+      updSaid = L("ui.couldnt_check_the_service_didnt_answer");
     }
     await renderSettings();
     tick();  // плашка в статусной строке знает про новую версию сразу
@@ -2451,7 +2515,7 @@ function wireSettings() {
 
   on("updNow", async () => {
     const btn = $("updNow");
-    btn.textContent = "Запускаю…";
+    btn.textContent = L("ui.starting");
     btn.disabled = true;
     const r = await (await fetch("/api/update/install", { method: "POST" })).json();
     updSaid = esc(r.message);
@@ -2466,12 +2530,13 @@ function wireSettings() {
     applyTheme(b.dataset.theme);  // не ждём службу: тема должна отзываться сразу
     save({ theme: b.dataset.theme });
   });
+  $("langPick").onchange = setLang;
 
   on("ntfTest", async () => {
     const r = await (await fetch("/api/settings/test", { method: "POST" })).json();
     $("ntfNote").textContent = r.shown
-      ? "Отправлено. Если ничего не появилось — глушит Windows: смотри «Фокусировку внимания» и параметры уведомлений."
-      : "Показывать нечем: «Вахта» запущена без трея.";
+      ? L("ui.sent_if_nothing_showed_up_windows")
+      : L("ui.nothing_to_show_it_with_vahta");
   });
 
   wireTwitch(renderSettings);
@@ -2479,15 +2544,14 @@ function wireSettings() {
   on("tgSave", async () => {
     const token = $("tgToken").value.trim();
     if (!token) return;
-    $("tgSave").textContent = "Проверяю…";
+    $("tgSave").textContent = L("ui.checking");
     const r = await fetch("/api/telegram", { method: "POST",
       headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
     const data = await r.json();
     if (r.ok) {
       await renderSettings();
-      $("tgNote").innerHTML = `Бот <b>@${esc(data.username)}</b> подключён.
-        Теперь напиши ему <b>/start</b>.`;
-    } else { $("tgSave").textContent = "Сохранить"; $("tgNote").textContent = data.error; }
+      $("tgNote").innerHTML = L("ui.bot_username_is_connected_now_send", {username: esc(data.username)});
+    } else { $("tgSave").textContent = L("ui.save"); $("tgNote").textContent = data.error; }
   });
   on("tgForget", async () => {
     await fetch("/api/telegram", { method: "DELETE" });
@@ -2496,17 +2560,35 @@ function wireSettings() {
 
   on("setFolder", () => fetch("/api/data/open", { method: "POST" }));
   on("setExport", async () => {
-    $("setExport").textContent = "Сохраняю…";
+    $("setExport").textContent = L("ui.saving");
     try {
-      const data = await saveInventory();
-      setNote = lastShell.server_mode ? `скачано · ${data.name}` : `сохранено · data/${data.name} · ${data.rows} ${
-        plural(data.rows, "строка", "строки", "строк")}`;
+      setNote = savedNote(await saveInventory());
     } catch {
-      setNote = "не вышло сохранить файл — папка data занята или закрыта на запись";
+      setNote = SAVE_FAILED();
     }
-    $("setExport").textContent = "Экспорт инвентаря";
+    $("setExport").textContent = L("ui.export_inventory");
     $("setFoot").textContent = setNote;
   });
+}
+
+/* Служба применяет язык сразу. В окне обновляем словарь вместе со страницей.
+   Возвращаемся на тот же шаг или в настройки, не завершая мастер. */
+async function setLang({target}) {
+  const lang = target.value;
+  if (lang === LANG) return;
+  target.disabled = true;
+  try {
+    const saved = await get("/api/settings", {method: "POST",
+      headers: {"Content-Type":"application/json"}, body: JSON.stringify({lang})});
+    if (saved.lang !== lang) throw new Error();
+  } catch {
+    target.value = LANG;
+    target.disabled = false;
+    toast(L("ui.language"), L("ui.cant_reach_the_service"));
+    return;
+  }
+  history.replaceState({languageChange: true, wizard: target.id === "wizLang" ? wizStep : null}, "");
+  location.reload();
 }
 
 /* Кнопки входа. Живут в двух местах — в настройках и в мастере первого
@@ -2515,10 +2597,10 @@ function wireTwitch(after) {
   const inBtn = $("twIn"), outBtn = $("twOut");
   if (inBtn) inBtn.onclick = async () => {
     inBtn.disabled = true;
-    inBtn.textContent = "Запрашиваю код…";
+    inBtn.textContent = L("ui.requesting_a_code");
     try {
       const response = await fetch("/api/twitch/login", { method: "POST" });
-      if (!response.ok) throw new Error("Сервер не смог запросить код. Обнови страницу и попробуй ещё раз.");
+      if (!response.ok) throw new Error(L("ui.the_server_couldnt_request_a_code"));
       await after();
     } catch (error) {
       let note = inBtn.parentElement.querySelector(".twitch-login-error");
@@ -2528,10 +2610,10 @@ function wireTwitch(after) {
         note.setAttribute("role", "alert");
         inBtn.parentElement.appendChild(note);
       }
-      note.textContent = error.message || "Нет связи с сервером. Попробуй ещё раз.";
+      note.textContent = error.message || L("ui.cant_reach_the_server_try_again");
     } finally {
       inBtn.disabled = false;
-      inBtn.textContent = "Войти в Twitch";
+      inBtn.textContent = L("ui.log_into_twitch");
     }
   };
   if (outBtn) outBtn.onclick = async () => {
@@ -2565,8 +2647,10 @@ function setPoll(after) {
 
    Пропустить можно на любом шаге: мастер объясняет, а не сторожит. Ничего
    своего он не хранит — каждый шаг работает теми же ручками, что и экраны. */
-const WIZ = ["Вход в Twitch", "Игры под фарм", "Привязка аккаунтов", "Как себя вести"];
-let wizStep = 0;
+const WIZ = [wizTwitch, wizGames, wizLink, wizHabits];
+const resume = history.state?.languageChange ? history.state : null;
+if (resume) history.replaceState(null, "");
+let wizStep = resume?.wizard ?? 0;
 let wizData = null;
 let wizDone = false;  // сторож от повтора: не сохранилось — не наша беда окна
 
@@ -2580,13 +2664,17 @@ async function openWizard() {
         <rect x="6" y="7" width="20" height="4" rx="2" opacity=".32"></rect>
         <rect x="9" y="14" width="14" height="4" rx="2" class="mid"></rect>
         <rect x="12" y="21" width="8" height="4" rx="2" opacity=".32"></rect></svg>
-      <span class="tb-name">первый запуск</span><span class="spacer"></span>
-      <button class="skip" id="wizSkip">пропустить</button></div>
+      <span class="tb-name">${L("ui.first_run")}</span><span class="spacer"></span>
+      ${languagePicker("wizLang")}
+      <button class="skip" id="wizSkip">${L("ui.skip")}</button></div>
     <div class="wiz-body"><div class="wiz-in" id="wizIn"></div></div>
     <div class="wiz-foot"><span class="hint" id="wizHint"></span>
-      <button class="btn" id="wizBack">Назад</button>
-      <button class="btn primary" id="wizNext">Дальше</button></div>`;
+      <button class="btn" id="wizBack">${L("ui.back")}</button>
+      <button class="btn primary" id="wizNext">${L("ui.next")}</button></div>`;
   document.body.append(box);
+  // язык угадан по системе, но угадать можно и мимо — переключатель здесь,
+  // а не только в «Настройках», до которых человек ещё не дошёл
+  $("wizLang").onchange = setLang;
   $("wizSkip").onclick = closeWizard;
   $("wizBack").onclick = () => { if (wizStep > 0) { wizStep--; paintWiz(); } };
   $("wizNext").onclick = () => {
@@ -2617,26 +2705,24 @@ async function paintWiz() {
   wizData = { tw, watch, cat };
 
   const app = await get("/api/settings");
-  const body = [wizTwitch, wizGames, wizLink, wizHabits][wizStep](wizData, app);
+  const body = WIZ[wizStep](wizData, app);
   $("wizIn").innerHTML = `
     <div class="wiz-steps">${WIZ.map((_, i) =>
       `<i class="${i < wizStep ? "done" : i === wizStep ? "now" : ""}"></i>`).join("")}</div>
-    <div class="stamp">шаг ${wizStep + 1} из ${WIZ.length}</div>
+    <div class="stamp">${L("ui.wizard_step", {step: wizStep + 1, total: WIZ.length})}</div>
     ${body.html}`;
   $("wizHint").textContent = body.hint;
   $("wizBack").disabled = wizStep === 0;
-  $("wizNext").textContent = wizStep === WIZ.length - 1 ? "Готово" : "Дальше";
+  $("wizNext").textContent = wizStep === WIZ.length - 1 ? L("ui.done") : L("ui.next");
   if (body.wire) body.wire();
 }
 
 function wizTwitch({ tw }) {
   return {
-    hint: tw.login ? "Дропы падают в игровой аккаунт, привязанный к этому Twitch"
-                   : "Можно пропустить, но без входа фарм не начнётся",
-    html: `<h2>Войди в Twitch</h2>
-      <p>Просмотр засчитывается тому аккаунту, под которым «Вахта» смотрит.
-         Пароль здесь не вводится и не хранится: Twitch выдаёт короткий код,
-         его нужно подтвердить на его же сайте.</p>
+    hint: tw.login ? L("ui.drops_go_to_the_game_account")
+                   : L("ui.you_can_skip_this_but_farming"),
+    html: `<h2>${L("ui.wizard_login_title")}</h2>
+      <p>${L("ui.wizard_login_help")}</p>
       <div class="set" style="max-width:520px">${twitchPanel(tw)}</div>`,
     wire: () => wireTwitch(paintWiz),
   };
@@ -2653,6 +2739,8 @@ function wizTwitch({ tw }) {
    `wizInv` живёт между перерисовками: шаг рисуется заново на каждое добавление,
    а инвентарь за это время не меняется. */
 let wizInv = null;   // ответ /api/inventory/games или null, пока не спросили
+const WIZ_MINE = () => L("ui.these_are_games_your_account_is");
+const WIZ_ANYTIME = () => L("ui.you_can_change_the_list_any");
 
 function wizGames({ watch, tw }) {
   // «сначала войди» устаревает ровно в тот момент, когда человек вошёл:
@@ -2660,30 +2748,27 @@ function wizGames({ watch, tw }) {
   if (wizInv && wizInv.needs_login && tw.login) wizInv = null;
   const mine = (wizInv ? wizInv.games : []).filter(g => !g.watched);
   return {
-    hint: mine.length ? "Это игры, по которым на твоём аккаунте уже идёт прогресс"
-                      : "Список можно менять когда угодно — на вкладке «Мои игры»",
-    html: `<h2>Выбери игры под фарм</h2>
-      <p>«Вахта» следит только за тем, что в списке: смотрит стримы с дропсами,
-         считает эфир и раскладывает кампании по дедлайнам. Игру можно добавить
-         заранее — обход сам заметит, когда по ней откроется кампания.</p>
+    hint: mine.length ? WIZ_MINE() : WIZ_ANYTIME(),
+    html: `<h2>${L("ui.pick_games_to_farm")}</h2>
+      <p>${L("ui.vahta_only_follows_whats_on_the")}</p>
       <div id="wizGamesBox">${wizMine(mine)}</div>
       <div class="label" style="margin-top:22px" id="wizManual">${
-        mine.length ? "или добавь вручную" : "добавить игру"}</div>
+        mine.length ? L("ui.or_add_by_hand") : L("ui.add_a_game")}</div>
       <div class="field" style="max-width:520px;margin-top:10px">
-        <input id="wizGame" placeholder="Название игры, например Rust" autocomplete="off">
-        <button class="btn${mine.length ? "" : " primary"}" id="wizAdd">Добавить</button></div>
+        <input id="wizGame" placeholder="${esc(L("ui.game_name_e_g_rust"))}" autocomplete="off">
+        <button class="btn${mine.length ? "" : " primary"}" id="wizAdd">${L("ui.add")}</button></div>
       <div class="note" id="wizNote" style="margin-top:10px"></div>
       ${watch.length ? `<div class="grid" style="margin-top:18px">
         <div class="gh" style="grid-template-columns:1fr 90px">
-          <span>в списке · ${watch.length}</span><span></span></div>
+          <span>${L("ui.on_the_list")} · ${watch.length}</span><span></span></div>
         ${watch.map(g => `<div class="gr" style="grid-template-columns:1fr 90px">
           <div class="camp">${art("xs", g.name, g.box_art, g.game_id)}
             <span class="t">${esc(g.name)}</span></div>
-          <button class="state" data-drop="${esc(g.game_id)}">убрать</button></div>`).join("")}
+          <button class="state" data-drop="${esc(g.game_id)}">${L("ui.remove")}</button></div>`).join("")}
         </div>` : ""}`,
     wire: () => {
       $("wizAdd").onclick = () => addGame($("wizGame"), $("wizNote"), paintWiz);
-      $("wizGame").onkeydown = (e) => { if (e.key === "Enter") $("wizAdd").click(); };
+      $("wizGame").onkeydown = (e) => { if (!e.isComposing && e.key === "Enter") $("wizAdd").click(); };
       hintGames($("wizGame"));
       $("wizIn").querySelectorAll("[data-drop]").forEach(b => b.onclick = async () => {
         await fetch("/api/watchlist/" + b.dataset.drop, { method: "DELETE" });
@@ -2704,29 +2789,28 @@ function wizMine(mine) {
         <rect x="6" y="7" width="20" height="4" rx="2"></rect>
         <rect x="9" y="14" width="14" height="4" rx="2" class="mid"></rect>
         <rect x="12" y="21" width="8" height="4" rx="2"></rect></svg>
-      <span>Смотрю, что уже фармится на твоём аккаунте…</span></div>`;
+      <span>${L("ui.checking_what_your_account_is_already")}</span></div>`;
   }
   if (wizInv.needs_login) {
-    return `<div class="note">Свои игры покажу после входа — он на прошлом шаге.
-      Вручную добавить можно и без него.</div>`;
+    return `<div class="note">${L("ui.ill_show_your_games_after_you")}</div>`;
   }
   if (wizInv.error) {
-    return `<div class="note">Не вышло спросить Twitch: ${esc(wizInv.error)}.
-      <button class="state" id="wizRetry">попробовать снова</button></div>`;
+    return `<div class="note">${L("ui.couldnt_ask_twitch")} ${esc(wizInv.error)}.
+      <button class="state" id="wizRetry">${L("ui.try_again")}</button></div>`;
   }
   if (!mine.length) {
     return `<div class="note">${wizInv.games.length
-      ? "Всё, что фармится на аккаунте, уже в списке."
-      : "На аккаунте пока нет кампаний в процессе — значит и предлагать нечего."}</div>`;
+      ? L("ui.everything_your_account_is_farming_is")
+      : L("ui.the_account_has_no_campaigns_in")}</div>`;
   }
   return `<div class="grid">
     <div class="gh" style="grid-template-columns:1fr 90px">
-      <span>уже фармится на этом аккаунте · ${mine.length}</span>
-      <button class="state" id="wizTakeAll">добавить все</button></div>
+      <span>${L("ui.already_farming_on_this_account")} · ${mine.length}</span>
+      <button class="state" id="wizTakeAll">${L("ui.add_all")}</button></div>
     ${mine.map(g => `<div class="gr" style="grid-template-columns:1fr 90px">
       <div class="camp">${art("xs", g.name, g.box_art, g.game_id)}
         <span class="t">${esc(g.name)}</span></div>
-      <button class="state" data-take="${esc(g.game_id)}">добавить</button></div>`).join("")}
+      <button class="state" data-take="${esc(g.game_id)}">${L("ui.add_from_inventory")}</button></div>`).join("")}
     </div>`;
 }
 
@@ -2737,7 +2821,7 @@ function wireMine(mine) {
   if (retry) retry.onclick = () => { wizInv = null; paintWiz(); };
   const take = async (ids, b) => {
     const was = b.textContent;
-    b.textContent = "добавляю…";
+    b.textContent = L("ui.adding");
     const r = await fetch("/api/watchlist/inventory", { method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ game_ids: ids }) });
@@ -2756,19 +2840,17 @@ async function loadWizGames() {
   // причину беды называет служба, полем `error`; сюда доходит только то, что
   // случилось по дороге к ней самой, и пересказывать её ответ целиком незачем
   const answer = await get("/api/inventory/games")
-    .catch(() => ({ games: [], error: "служба не ответила" }));
+    .catch(() => ({ games: [], error: L("ui.the_service_didnt_answer") }));
   wizInv = answer;
   // шаг мог сменитьcя, пока мы ждали Twitch: тогда рисовать нечего
   if (wizStep === 1 && $("wizGamesBox")) {
     const mine = answer.games.filter(g => !g.watched);
     $("wizGamesBox").innerHTML = wizMine(mine);
     wireMine(mine);
-    $("wizHint").textContent = mine.length
-      ? "Это игры, по которым на твоём аккаунте уже идёт прогресс"
-      : "Список можно менять когда угодно — на вкладке «Мои игры»";
+    $("wizHint").textContent = mine.length ? WIZ_MINE() : WIZ_ANYTIME();
     // ручной ввод из главного действия становится второстепенным: пришёл
     // список — добавлять руками уже незачем, но возможность остаётся
-    $("wizManual").textContent = mine.length ? "или добавь вручную" : "добавить игру";
+    $("wizManual").textContent = mine.length ? L("ui.or_add_by_hand") : L("ui.add_a_game");
     $("wizAdd").classList.toggle("primary", !mine.length);
   }
 }
@@ -2786,48 +2868,45 @@ function wizLink({ watch, cat }) {
   }
   const rows = watch.map(g => {
     const it = linked.get(g.game_id);
-    const tail = !it ? `<span class="state">кампаний нет</span><span></span>`
-      : it.linked ? `<span class="state ok">привязан</span>
-          <span class="dl">${cat.at ? "проверено " + hhmm(cat.at) : ""}</span>`
-      : `<span class="state warn">не привязан</span>
+    const tail = !it ? `<span class="state">${L("ui.no_campaigns")}</span><span></span>`
+      : it.linked ? `<span class="state ok">${L("ui.linked")}</span>
+          <span class="dl">${cat.at ? L("ui.checked") + hhmm(cat.at) : ""}</span>`
+      : `<span class="state warn">${L("ui.wizard_unlinked")}</span>
          <a class="btn sm" href="${esc(it.url)}" target="_blank" rel="noopener"
-            style="text-decoration:none">Открыть сайт</a>`;
+            style="text-decoration:none">${L("ui.open_site")}</a>`;
     return `<div class="gr" style="grid-template-columns:1fr 130px 130px">
       <div class="camp">${art("xs", g.name, g.box_art, g.game_id)}
         <span class="t">${esc(g.name)}</span></div>${tail}</div>`;
   }).join("");
 
   return {
-    hint: "Можно пропустить — но по непривязанным играм прогресс будет ноль",
-    html: `<h2>Привяжи игровые аккаунты</h2>
-      <p>Twitch не начинает засчитывать просмотр, пока игровой аккаунт не привязан —
-         счётчик так и стоит на нуле. Это делается на сайте издателя, один раз
-         на игру.</p>
+    hint: L("ui.you_can_skip_this_but_unlinked"),
+    html: `<h2>${L("ui.link_your_game_accounts")}</h2>
+      <p>${L("ui.twitch_doesnt_count_watch_time_until")}</p>
       ${watch.length ? `<div class="grid">${rows}</div>
-        <div class="foot-note">привязку видно не сразу — Twitch обновляет её
-          у себя, «Вахта» подхватит на ближайшем обходе</div>`
-        : `<div class="nothing"><div class="void"><h2>Список пуст</h2>
-            <p>Привязывать пока нечего: вернись на шаг назад и добавь игры.</p>
+        <div class="foot-note">${L("ui.a_link_doesnt_show_up_right")}</div>`
+        : `<div class="nothing"><div class="void"><h2>${L("ui.the_list_is_empty")}</h2>
+            <p>${L("ui.nothing_to_link_yet_go_back")}</p>
             </div></div>`}`,
   };
 }
 
 function wizHabits(_, app) {
-  if (app.server_mode) return {hint: "Можно закрыть браузер — фарм продолжится",
-    html: '<h2>ВАХТА работает на сервере</h2><p>Служба запускается вместе с сервером. Игры, прогресс и настройки доступны из этой панели. Telegram настраивается в разделе «Настройки».</p>', wire: () => {}};
+  if (app.server_mode) return {hint: L("ui.you_can_close_the_browser_farming"),
+    html: `<h2>${L("ui.vahta_runs_on_the_server")}</h2><p>${L("ui.the_service_starts_with_the_server")}</p>`,
+    wire: () => {}};
   return {
-    hint: "Всё это потом меняется в «Настройках»",
-    html: `<h2>Как «Вахте» себя вести</h2>
-      <p>Фарм идёт, пока запущена служба, — окно ему не нужно. Поэтому крестик
-         по умолчанию убирает окно в трей, а не выходит.</p>
+    hint: L("ui.all_of_this_can_be_changed"),
+    html: `<h2>${L("ui.how_vahta_should_behave")}</h2>
+      <p>${L("ui.farming_runs_as_long_as_the")}</p>
       <div class="set" style="max-width:560px"><div class="col"><div class="pnl">
         <div class="line">${sw("wizTray", app.close_to_tray,
-          "Закрытие окна сворачивает в трей",
-          "Иначе крестик закрывает «Вахту» целиком и фарм останавливается")}</div>
-        <div class="line">${sw("wizRun", app.autostart, "Запускать вместе с Windows",
-          "Ярлык в реестре пользователя, без прав администратора")}</div>
-        <div class="line">${sw("wizNtf", app.notifications, "Показывать уведомления",
-          "Забранные дропы, открывшиеся кампании, конфликты дедлайнов")}</div>
+          L("ui.closing_the_window_minimizes_to_tray"),
+          L("ui.otherwise_closing_quits_vahta_entirely_and"))}</div>
+        <div class="line">${sw("wizRun", app.autostart, L("ui.start_with_windows"),
+          L("ui.a_user_registry_entry_no_admin"))}</div>
+        <div class="line">${sw("wizNtf", app.notifications, L("ui.show_notifications"),
+          L("ui.claimed_drops_opened_campaigns_deadline_conflicts"))}</div>
       </div></div></div>`,
     wire: () => {
       const save = async (patch) => {
@@ -2880,7 +2959,7 @@ function framed(api) {
   function showState(on) {
     document.documentElement.classList.toggle("maxed", on);
     const btn = $("tbMax");
-    btn.title = on ? "Свернуть в окно" : "Развернуть";
+    btn.title = on ? L("ui.restore_window") : L("ui.maximize");
     btn.setAttribute("aria-label", btn.title);
     // развёрнутому — два прямоугольника внахлёст, как у Windows
     $("tbMaxIcon").innerHTML = on
@@ -2951,7 +3030,7 @@ tabs.forEach(t => t.onclick = () => {
   $("screenActions").className = "chips";  // «Каталог» уходит с широкой шапкой
   $("headGap").hidden = false;
   if (t.dataset.p === "now") { tick(); return; }
-  screenActions(`<button class="btn sm" id="refresh">Пересчитать</button>`);
+  screenActions(`<button class="btn sm" id="refresh">${L("ui.replan")}</button>`);
   wireRefresh();
   if (t.dataset.p === "games") renderGames();
   if (t.dataset.p === "cat") renderCatalog();
@@ -2989,8 +3068,8 @@ let shiftFrom = null;
 
 function drawShift() {
   const live = shiftFrom !== null;
-  $("shiftLabel").textContent = live ? "вахта идёт" : "вахта стоит";
-  $("shiftNote").textContent = live ? "без обрывов" : "эфира нет";
+  $("shiftLabel").textContent = live ? L("ui.shift_active") : L("ui.off_shift");
+  $("shiftNote").textContent = live ? L("ui.unbroken") : L("ui.no_stream");
   if (!live) { $("shiftClock").textContent = "00:00:00"; return; }
   const total = Math.max(0, Math.floor((Date.now() - shiftFrom) / 1000));
   const pad = (n) => String(n).padStart(2, "0");
@@ -3037,7 +3116,7 @@ function renderShell(live, shell) {
   $("stFarm").textContent = live.note;
   const traffic = $("stTraffic");
   traffic.hidden = !shell.traffic;
-  traffic.querySelector("b").textContent = `${shell.traffic} КБ/мин`;
+  traffic.querySelector("b").textContent = `${shell.traffic} ${L("ui.kb_min")}`;
   const deadline = $("stDeadline");
   deadline.hidden = !shell.deadline;
   // в статусной строке всё разделено точкой, запятой из локали тут не место
@@ -3055,10 +3134,10 @@ function renderShell(live, shell) {
     upd.href = shell.update_url || "https://github.com/ksenobeat/twitch_drops_farmer_vahta/releases";
     // Скачано — значит ставится само на ближайшей границе ломтя, и жать
     // никуда не надо. Молчать об этом нельзя: человек нажмёт и удивится
-    $("stUpdWord").textContent = shell.update_ready ? "ставлю версию" : "вышла версия";
+    $("stUpdWord").textContent = shell.update_ready ? L("ui.installing") : L("ui.new_version");
     upd.title = shell.update_ready
-      ? "Уже скачана и проверена — встанет в ближайшую паузу в фарме"
-      : "Открыть релиз на GitHub";
+      ? L("ui.already_downloaded_and_verified_it_installs")
+      : L("ui.open_the_release_on_github");
   }
 
   applyTheme(shell.theme);
@@ -3078,12 +3157,13 @@ async function tick() {
   } catch (e) {
     // а вот здесь надпись честная: не ответила сама служба
     $("stBar").classList.remove("live");
-    $("stFarm").textContent = "нет связи со службой";
+    $("stFarm").textContent = L("ui.cant_reach_the_service");
     return;
   }
   // что фармится на самом деле: «Расписание» рисуется отдельно от «Сейчас»
   // и своими глазами этого не видит
-  farmingNow = live.note === "в эфире" ? live.campaign : null;
+  if (live.shell.lang && live.shell.lang !== LANG) { location.reload(); return; }
+  farmingNow = live.note_key === "service.live" ? live.campaign : null;
   renderShell(live, live.shell);
   showEvents(live.events);
   // Мастер здоровается один раз — дальше это записано в настройках. Зовётся
@@ -3111,6 +3191,8 @@ async function tick() {
   if ($("p-now").classList.contains("on")) renderNow(live, planCache);
   renderPlan(planCache);
 }
+drawShift();
+if (resume && resume.wizard === null) document.querySelector('[data-p="set"]').click();
 tick();
 setInterval(tick, 20000);
 setInterval(drawShift, 1000);  // часы смены — по своим часам, а не по опросу

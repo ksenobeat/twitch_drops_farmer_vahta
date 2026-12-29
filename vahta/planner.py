@@ -47,6 +47,7 @@ from datetime import datetime, timedelta
 
 from . import drops as dr
 from .scanner import GameStatus
+from .i18n import L
 from .store import Store
 
 # меньше этого числа замеров — статистике доступности верить рано
@@ -210,8 +211,8 @@ def waiting_reason(game_id: str, store: Store) -> str:
     # что человек может здесь сделать: во втором случае помогает подождать
     # нужного стримера, в первом — ничего
     if store.air(game_id) > 0:
-        return "идёт только на своих каналах, и их нет в эфире"
-    return "по игре сейчас не стримят с дропсами"
+        return L("planner.channels_offline")
+    return L("planner.no_stream")
 
 
 def make_tasks(

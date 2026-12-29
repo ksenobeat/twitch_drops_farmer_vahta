@@ -10,34 +10,37 @@
 
     env\\Scripts\\python.exe tools\\preview.py
     env\\Scripts\\python.exe tools\\preview.py --serve
+    env\\Scripts\\python.exe tools\\preview.py --serve --lang es-MX --server-mode
 
 Правь `FAKE`, чтобы увидеть другое состояние. Закрывается своим крестиком.
 
 С `--serve` окна нет — поднимается только выдуманный сервер, и страницу можно
 открыть в любом браузере. Титульной строки там не будет (её вешает мост
 pywebview), но разметку и числа так можно мерить чем угодно.
+
+С `--lang` задаётся начальный язык, `--en` по-прежнему работает. Язык, тема и
+прохождение мастера сохраняются только до закрытия превью. С `--server-mode`
+верстка и настройки соответствуют панели в браузере, в том числе на телефоне.
 """
 
+import argparse
 import http.server
 import json
 import sys
 import threading
 from pathlib import Path
 
-import webview
-
 КОРЕНЬ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(КОРЕНЬ))
 
-from vahta.app import TitlebarApi  # noqa: E402
-from vahta.window import Frame  # noqa: E402
+from vahta import __version__, i18n, remote  # noqa: E402
 
-PORT = 8477
-ROOT = str(КОРЕНЬ / "vahta" / "static")
+ROOT = КОРЕНЬ / "vahta" / "static"
 
 NOW = {
     "game": "THE FINALS", "campaign": "S11 LAUNCH DROPS", "channel": "sha0lelu",
-    "viewers": 812, "current": 178, "required": 240, "boxArt": "", "note": "в эфире",
+    "viewers": 812, "current": 178, "required": 240, "boxArt": "",
+    "note_key": "service.live", "drop": 2, "drops": 3,
     "farming": True,
     # эти три поля служба присылает всегда; без них правая колонка «Сейчас»
     # падала на выдуманных данных, а сам экран оставался пустым
@@ -61,7 +64,7 @@ NOW = {
         "theme": "system",
         # False — и на старте поздоровается мастер первого запуска
         "onboarded": True,
-        "version": "0.1.0",
+        "version": __version__,
         # непустое — и в статусной строке появится плашка «вышла версия»
         "update": "",
         # куда ведёт плашка: адрес инсталлера с сервера
@@ -134,7 +137,7 @@ FAKE = {
         "waiting": [
             {"game": "Overwatch", "game_id": "2", "box_art": "", "campaign": "OW 2026 S3 Midseason",
              "minutes": 600, "deadline": "2026-08-04T09:58:00+03:00",
-             "reason": "идёт только на своих каналах, и их нет в эфире"},
+             "reason_key": "planner.channels_offline"},
         ],
         "unconfident": ["Marvel Rivals"],
         "unlinked": [
@@ -170,7 +173,7 @@ FAKE = {
                       "username": "vahta_bot", "running": True},
     # три состояния входа. Чтобы посмотреть ожидание кода — убрать login и
     # раскомментировать pending; истёкший код (login-error.png) — login пустой,
-    # pending нет, error «Код истёк, начни заново»
+    # pending нет, error_key «service.code_expired» и заполнено error
     "/api/twitch": {"login": "drops_farm", "user_id": "12345678", "pending": None, "error": ""},
     # "/api/twitch": {"login": "", "user_id": "", "error": "", "pending": {
     #     "user_code": "HXRT LQ9F", "verification_uri": "https://twitch.tv/activate",
@@ -294,8 +297,9 @@ FAKE = {
     },
 }
 
-# Что отвечать на POST: тела не читаем, важен только вид ответа
+# Остальные запросы меняют только вид экрана.
 FAKE_POST = {
+    "/api/replan": FAKE["/api/plan"],
     "/api/inventory/export": {"name": "inventory-2026-07-29.csv", "rows": 6},
     "/api/watchlist/inventory": {"added": 2, "limited": False, "limit": 2},
     "/api/inventory/seen": {"seen": 2},
@@ -303,6 +307,23 @@ FAKE_POST = {
     "/api/pause": {"until": "2026-07-29T23:00:00+03:00"},
     "/api/resume": {"ok": True},
 }
+
+
+def settings(patch: dict) -> dict:
+    """Зеркало видимых настроек для окна и следующих запросов к /api/now."""
+    app = FAKE["/api/settings"]
+    lang = patch.get("lang")
+    if isinstance(lang, str) and lang in i18n.LANGS:
+        i18n.set_lang(lang)
+        NOW["note"] = i18n.L(NOW["note_key"])
+        for item in FAKE["/api/plan"]["waiting"]:
+            item["reason"] = i18n.L(item["reason_key"])
+    for key in ("onboarded", "theme"):
+        if key in patch:
+            app[key] = patch[key]
+    app["lang"] = i18n.lang()
+    NOW["shell"].update({k: app[k] for k in ("lang", "onboarded", "theme", "server_mode")})
+    return app
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -313,10 +334,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         pass
 
     def json(self, payload) -> None:
-        body = json.dumps(payload).encode("utf8")
+        self.respond("application/json", json.dumps(payload))
+
+    def respond(self, kind, text):
+        body = text.encode("utf8")
         self.send_response(200)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
@@ -324,12 +349,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path in FAKE:
             self.json(FAKE[self.path])
             return
-        if self.path == "/":
-            self.path = "/index.html"
+        if self.path in ("/", "/index.html"):
+            page = (ROOT / "index.html").read_text("utf8")
+            self.respond("text/html", i18n.render_page(page))
+            return
+        if self.path == "/auth/login":
+            self.respond("text/html", remote.login_page())
+            return
         super().do_GET()
 
     def do_POST(self):
-        # тело не читаем — здесь важно только то, что кнопка получает ответ
+        if self.path == "/api/settings":
+            body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            self.json(settings(json.loads(body or b"{}")))
+            return
         self.json(FAKE_POST.get(self.path, {"ok": True}))
 
 
@@ -340,23 +373,43 @@ class FakeTray:
     frame = None
 
 
-сервер = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Предпросмотр «Вахты» на выдуманных данных.")
+    parser.add_argument("--serve", action="store_true", help="без окна WebView")
+    parser.add_argument("--port", type=int, default=8477, help="0 — выбрать свободный порт")
+    parser.add_argument("--server-mode", action="store_true", help="верстка веб-панели")
+    parser.add_argument("--wizard", action="store_true", help="начать с мастера первого запуска")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--lang", choices=list(i18n.LANGS), default="ru")
+    group.add_argument("--en", dest="lang", action="store_const", const="en")
+    args = parser.parse_args()
+    FAKE["/api/settings"]["server_mode"] = args.server_mode
+    settings({"lang": args.lang, "onboarded": not args.wizard})
+    with http.server.ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+        url = f"http://127.0.0.1:{server.server_port}/index.html"
+        if args.serve:
+            print(url, flush=True)
+            server.serve_forever()
+            return
 
-if "--serve" in sys.argv:
-    print(f"http://127.0.0.1:{PORT}/index.html")
-    сервер.serve_forever()
-    sys.exit()
+        import webview
 
-threading.Thread(target=сервер.serve_forever, daemon=True).start()
+        from vahta.app import TitlebarApi
+        from vahta.window import Frame
 
-tray = FakeTray()
-window = webview.create_window(
-    "Вахта", f"http://127.0.0.1:{PORT}/index.html",
-    width=1180, height=820, min_size=(900, 620),
-    background_color="#100e17", frameless=True, easy_drag=False,
-    js_api=TitlebarApi(tray),
-)
-tray.window = window
-tray.frame = Frame(window)
-window.events.shown += lambda *_: tray.frame.dress()
-webview.start(private_mode=False)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        tray = FakeTray()
+        window = webview.create_window(
+            "Вахта" if args.lang == "ru" else "Vahta", url,
+            width=1180, height=820, min_size=(900, 620),
+            background_color="#100e17", frameless=True, easy_drag=False,
+            js_api=TitlebarApi(tray),
+        )
+        tray.window = window
+        tray.frame = Frame(window)
+        window.events.shown += lambda *_: tray.frame.dress()
+        webview.start(private_mode=False)
+
+
+if __name__ == "__main__":
+    main()

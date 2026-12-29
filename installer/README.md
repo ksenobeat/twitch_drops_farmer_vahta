@@ -8,16 +8,48 @@ env\Scripts\python.exe build.py
 `winget` ставит Inno Setup **на пользователя**, в `%LOCALAPPDATA%\Programs`,
 а не в `Program Files (x86)` — искать его там значит не найти.
 
-Первая команда кладёт `dist\Вахта\` (onedir: exe и `_internal` рядом) и пишет
-`version.iss`. Вторая собирает `dist\Vahta-Setup-<версия>.exe`.
+Первая команда кладёт в `dist\Вахта\` приложение с папкой `_internal`,
+записывает `version.iss` и вызывает [messages.py](messages.py). Вторая собирает
+`dist\Vahta-Setup-<версия>.exe`.
 
-Inno Setup нужен версии **6.3 или новее** (`ArchitecturesAllowed=x64compatible`
-и `DownloadTemporaryFile` появились раньше, но именно в такой связке проверено
-на 6.3). Ставится один раз:
+Нужен **Inno Setup 6.5 или новее** с языковыми файлами. Сборка проверена на 6.7.3.
 
 ```bash
 winget install JRSoftware.InnoSetup
 ```
+
+## Языки мастера
+
+Установщик предлагает язык Windows или язык предыдущей установки. Если подходящего
+языка нет, он предлагает английский. Выбор сохраняется рядом с EXE в
+`setup-lang.txt`. Это код языка без BOM и переноса строки. В приложении сохранённые
+настройки и `VAHTA_LANG` имеют приоритет. При удалении программы этот файл
+удаляется независимо от решения по папке `data`.
+
+Для сборки [messages.py](messages.py) читает самоназвания языков и ключи
+`installer.*` из [словарей приложения](../vahta/static/locales/). Он создаёт
+`build/installer-messages.iss` и `build/installer-locales/`.
+После изменения только текстов мастера их можно пересобрать командой
+`env\Scripts\python.exe installer\messages.py` и заново вызвать ISCC.
+Для выпуска версии со свежими словарями приложения нужно выполнить обе команды
+сборки в начале документа.
+
+Стандартные диалоги взяты из [переводов Inno Setup](https://jrsoftware.org/inno-setup/translations).
+Оба варианта испанского используют мастер Spanish.isl и собственные сообщения
+«Вахты». У мексиканского варианта свой код Windows `$080A`. Чтобы выбрать язык
+сразу при запуске установщика, укажите
+`/LANG=es_MX` или `/LANG=zh_CN`. В `setup-lang.txt` остаются
+`es-MX` и `zh-CN`.
+
+Два языковых файла включены в репозиторий, чтобы сборка работала без скачиваний.
+Они распространяются по [лицензии Inno Setup](languages/LICENSE.txt).
+
+- [ChineseSimplified.isl](https://github.com/jrsoftware/issrc/blob/6ef32198ef1f7b7b375cd4b6b90896c2a58eb4c2/Files/Languages/ChineseSimplified.isl)
+  — официальный перевод Zhenghan Yang без изменений.
+- [Romanian.isl](https://github.com/jrsoftware/issrc/blob/04328b96e3ff879fd3c8fcbc31c1031bb4fed8fa/Files/Languages/Unofficial/Romanian.isl)
+  — перевод сообщества от Alexandru Bogdan Munteanu для 6.1.
+  Для «Вахты» файл переведён из Windows-1250 в UTF-8, обновлена орфография,
+  удалены три устаревших сообщения и добавлены 23 сообщения для 6.4 и 6.5.
 
 ## Раздать собранное
 

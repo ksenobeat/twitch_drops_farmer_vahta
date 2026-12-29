@@ -9,6 +9,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from . import i18n
+
 THEMES = ("system", "dark", "light")
 
 
@@ -48,6 +50,14 @@ class Settings:
         # это версия, в которой так и живут все известные беды. Ставится
         # не когда скачалось, а между ломтями фарма, и только тихо
         self.auto_update: bool = bool(data.get("auto_update", True))
+        # язык интерфейса. Кто уже ставил «Вахту», видел её только по-русски,
+        # и обновление не должно молча переводить ему окно; новому человеку
+        # говорим на языке его системы
+        if isinstance(data.get("lang"), str) and data["lang"] in i18n.LANGS:
+            self.lang: str = data["lang"]
+        else:
+            self.lang = "ru" if path.exists() else i18n.detect()
+        i18n.set_lang(self.lang)
         # размер и положение окна; пусто — открыть по центру
         self.window: dict = data.get("window") or {}
 
@@ -70,6 +80,7 @@ class Settings:
             "close_to_tray": self.close_to_tray,
             "window_on_autostart": self.window_on_autostart,
             "theme": self.theme,
+            "lang": self.lang,
             "onboarded": self.onboarded,
             "farm_unlinked": self.farm_unlinked,
             "auto_update": self.auto_update,
@@ -83,6 +94,7 @@ class Settings:
             "close_to_tray": self.close_to_tray,
             "window_on_autostart": self.window_on_autostart,
             "theme": self.theme,
+            "lang": self.lang,
             "onboarded": self.onboarded,
             "farm_unlinked": self.farm_unlinked,
             "auto_update": self.auto_update,

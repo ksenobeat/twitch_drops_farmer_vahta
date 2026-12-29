@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING
 import httpx
 
 from . import constants as c
+from .i18n import L
+from .messages import Message
 
 if TYPE_CHECKING:
     from .drops import Campaign
@@ -200,7 +202,7 @@ class Twitch:
         else:
             log.warning("Сохранённый токен недействителен")
         if not interactive:
-            raise LoginRequired("Нужна авторизация: запусти 'vahta login'")
+            raise LoginRequired(L("api.login_needed"))
         await self._device_login()
         await self.finish_login()
 
@@ -249,7 +251,7 @@ class Twitch:
             data={"client_id": c.DEVICE_CLIENT_ID, "scopes": ""},
         )
         if r.is_error:
-            raise TwitchError(f"Twitch не выдал код входа (HTTP {r.status_code}). Попробуй ещё раз позже.")
+            raise TwitchError(Message("api.device_error", status=r.status_code))
         return r.json()
 
     async def poll_device_login(self, device: dict) -> bool:
@@ -274,7 +276,7 @@ class Twitch:
     async def finish_login(self) -> None:
         """Проверить полученный токен и сохранить его."""
         if not await self._validate():
-            raise TwitchError("Авторизация прошла, но токен не проходит валидацию")
+            raise TwitchError(Message("api.invalid_token"))
         self._save_auth()
 
     async def _device_login(self) -> None:
@@ -290,7 +292,7 @@ class Twitch:
             await asyncio.sleep(device["interval"])
             if await self.poll_device_login(device):
                 return
-        raise TwitchError("Код истёк, начни авторизацию заново")
+        raise TwitchError(L("api.code_expired"))
 
     # ---------- GQL ----------
 
@@ -309,7 +311,7 @@ class Twitch:
                 log.debug("Повтор %s: %s", query["operationName"], exc)
             except httpx.TransportError as exc:
                 if attempt == attempts - 1:
-                    raise TwitchError(f"Сеть недоступна: {exc}") from exc
+                    raise TwitchError(L("api.offline", error=exc)) from exc
             await asyncio.sleep(delay)
             delay *= 2
         raise TwitchError("недостижимо")  # pragma: no cover
@@ -317,7 +319,7 @@ class Twitch:
     async def _gql_once(self, query: dict) -> dict:
         r = await self.http.post(c.GQL_URL, headers=self._headers(gql=True), json=query)
         if r.status_code == 401:
-            raise LoginRequired("Twitch отклонил токен")
+            raise LoginRequired(L("api.rejected_token"))
         if r.status_code >= 500:
             raise TemporaryTwitchError(f"GQL {query['operationName']}: internal server error")
         r.raise_for_status()
@@ -334,5 +336,5 @@ class Twitch:
             error = TemporaryTwitchError if retryable else TwitchError
             raise error(f"GQL {query['operationName']}: {'; '.join(messages)}")
         if data.get("data") is None:
-            raise TwitchError(f"GQL {query['operationName']}: пустой ответ")
+            raise TwitchError(L("api.empty", operation=query["operationName"]))
         return data["data"]

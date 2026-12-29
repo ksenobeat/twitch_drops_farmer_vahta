@@ -19,6 +19,8 @@ import httpx
 
 from . import drops as dr
 from . import planner
+from .i18n import L, P
+from .messages import Message, localized, short_datetime
 
 if TYPE_CHECKING:
     from .service import Service
@@ -36,9 +38,10 @@ SPAN_RE = re.compile(r"^\s*(\d+)\s*([чhмm])", re.I)
 def _hours(minutes: float) -> str:
     minutes = round(minutes)
     if minutes < 60:
-        return f"{minutes} мин"
+        return L("telegram.minutes", minutes=minutes)
     rest = minutes % 60
-    return f"{minutes // 60} ч" + (f" {rest} м" if rest else "")
+    hours = L("telegram.hours", hours=minutes // 60)
+    return hours + (L("telegram.rest", minutes=rest) if rest else "")
 
 
 def parse_span(text: str) -> timedelta | None:
@@ -100,14 +103,15 @@ class FarmErrorAlert:
         self.clear()
 
     def clear(self) -> None:
-        self.note = ""
+        self.identity = None
         self.sent = False
         self.retry_at = 0.0
 
     async def notify(self, bot: "Bot | None", note: str) -> None:
-        if note != self.note:
+        identity = note.identity if isinstance(note, Message) else note
+        if identity != self.identity:
             self.clear()
-            self.note = note
+            self.identity = identity
         if self.sent or bot is None or monotonic() < self.retry_at:
             return
         self.retry_at = monotonic() + 120
@@ -150,7 +154,7 @@ class FarmProgressAlert:
 
     async def check(self, bot):
         if self.since is not None and self.elapsed + (monotonic() - self.since) >= 900:
-            await self.alert.notify(bot, "За 15 минут попыток просмотра Twitch не подтвердил прогресс. Проверяю каналы дальше.")
+            await self.alert.notify(bot, Message("telegram.no_progress"))
 
 
 class Bot:
@@ -225,16 +229,16 @@ class Bot:
     async def farm_error(self, note: str, *, test: bool = False) -> bool:
         """Only a safe status summary, never raw exceptions or credentials."""
         if test:
-            title = "ВАХТА: проверка уведомлений"
-            action = "Это тест. Фарм продолжает работать."
+            title = L("telegram.test_title")
+            action = L("telegram.test_body")
         else:
-            title = "ВАХТА: фарм требует внимания"
-            action = ("Открой настройки ВАХТЫ и войди в Twitch заново."
-                      if note == "нужен вход в Twitch" else
-                      "Продолжу автоматические попытки восстановления.")
+            title = L("telegram.error_title")
+            login = (note.key == "service.login_needed" if isinstance(note, Message)
+                     else note == L("service.login_needed"))
+            action = L("telegram.login_action") if login else L("telegram.retry_action")
         return await self.say(
-            f"<b>{title}</b>\n{escape(note)}\n{action}\n"
-            "Текущее состояние: /status."
+            f"<b>{title}</b>\n{escape(localized(note))}\n{action}\n"
+            + L("telegram.status_command")
         )
 
     async def new_campaign(
@@ -243,22 +247,25 @@ class Bot:
         """Одна кампания или несколько одноимённых — одним сообщением."""
         group = [campaigns] if isinstance(campaigns, dr.Campaign) else list(campaigns)
         campaign = min(group, key=lambda item: item.ends_at or dr.FAR_FUTURE)
-        ends = campaign.ends_at.astimezone().strftime("%d.%m %H:%M") if campaign.ends_at else "?"
+        ends = short_datetime(campaign.ends_at)
         # Просмотр идёт во все одноимённые кампании разом, поэтому время —
         # самой долгой из них, а не сумма
         minutes = max(item.remaining_minutes for item in group)
         drops = sum(len(item.drops) for item in group)
-        twins = f" ({len(group)} кампании)" if len(group) > 1 else ""
+        twins = L("telegram.campaigns", count=len(group)) if len(group) > 1 else ""
         await self.say(
-            f"<b>Кампания открылась</b>\n{escape(game)} — {escape(campaign.name)}{twins}\n"
-            f"До {ends}, {_hours(minutes)}, {drops} дропов. Уже в плане."
+            L("telegram.opened")
+            + f"{escape(game)} — {escape(campaign.name)}{twins}\n"
+            + L("telegram.campaign_plan", ends=ends, duration=_hours(minutes),
+                drops=drops, drop_word=P(drops, "plural.drop"))
         )
 
     async def claimed(self, campaign: dr.Campaign, drop: dr.Drop) -> None:
         await self.say(
-            f"<b>{'Пришёл сам' if drop.granted else 'Забрал'}</b>\n"
+            f"<b>{L('telegram.granted') if drop.granted else L('telegram.claimed')}</b>\n"
             f"{escape(drop.name)} — {escape(campaign.game)}\n"
-            f"По кампании {sum(d.claimed for d in campaign.drops)}/{len(campaign.drops)}."
+            + L("telegram.campaign_progress")
+            + f" {sum(d.claimed for d in campaign.drops)}/{len(campaign.drops)}."
         )
 
     async def new_rewards(self, names: list[str]) -> None:
@@ -270,10 +277,12 @@ class Bot:
         """
         one = len(names) == 1
         await self.say(
-            f"<b>{'Новая награда' if one else f'Новых наград: {len(names)}'}</b>\n"
+            "<b>" + (L("telegram.reward") if one
+                     else L("telegram.rewards", count=len(names))) + "</b>\n"
             + "\n".join(escape(name) for name in names[:5])
-            + (f"\n…и ещё {len(names) - 5}" if len(names) > 5 else "")
-            + f"\n{'Появилась' if one else 'Появились'} в инвентаре Twitch."
+            + (L("telegram.more", count=len(names) - 5) if len(names) > 5 else "")
+            + (L("telegram.reward_body") if one
+               else L("telegram.rewards_body"))
         )
 
     async def conflict(self, gap: planner.Shortfall, plan: planner.Plan) -> None:
@@ -282,23 +291,24 @@ class Bot:
             return
         self.announced.add(gap.task.campaign_id)
         options = planner.resolutions(gap, plan)
-        deadline = gap.task.deadline.astimezone().strftime("%d.%m %H:%M")
+        deadline = short_datetime(gap.task.deadline)
         # Нехватка — это про последнюю веху, а не про всю кампанию: дропы это
         # вехи одного потока просмотра, и ближние заберутся как обычно
         lines = [
-            f"<b>{'Не успеваем' if gap.empty else 'Влезает не целиком'}: "
-            f"{escape(gap.task.campaign)}</b>",
-            f"{escape(gap.task.game)}, дедлайн {deadline}.",
-            f"Не хватает <b>{_hours(gap.missing_minutes)}</b> эфира.",
+            "<b>" + (L("telegram.missed") if gap.empty
+                     else L("telegram.partial"))
+            + f": {escape(gap.task.campaign)}</b>",
+            L("telegram.deadline", game=escape(gap.task.game), deadline=deadline),
+            L("telegram.short", duration=_hours(gap.missing_minutes)),
         ]
         if gap.total:
             lines.append(
-                f"Ни один из {gap.total} дропов не успеет."
+                L("telegram.none_reachable", total=gap.total)
                 if gap.empty
-                else f"Успеем <b>{gap.reachable} из {gap.total}</b> — не влезает последний."
+                else L("telegram.reachable", reachable=gap.reachable, total=gap.total)
             )
         if gap.competitors:
-            lines.append("Окно делят: " + escape(", ".join(gap.competitors)))
+            lines.append(L("telegram.competitors") + escape(", ".join(gap.competitors)))
 
         # Вилка «что важнее»: у обеих сторон своя цена, иначе выбор не понятен.
         # Числа те же, что на экране, — слова свои: в чат влезает больше.
@@ -309,14 +319,14 @@ class Bot:
         # сторон остаётся на месте — она тут и есть весь смысл вопроса.
         buttons = []
         if options:
-            lines.append("\n<b>Что важнее?</b>")
+            lines.append(L("telegram.priority"))
             for i, option in enumerate(options, start=1):
-                lines.append(
-                    f"{i}. Перестанем фармить <b>{escape(option.drop_game)}</b> — "
-                    f"его {option.rival_keeps} из {option.rival_total} уйдут, "
-                    f"зато {escape(gap.task.game)} возьмёт {option.gain} из "
-                    f"{option.total} вместо {option.keep}."
-                )
+                lines.append(L(
+                    "telegram.option", index=i, drop_game=escape(option.drop_game),
+                    rival_keeps=option.rival_keeps, rival_total=option.rival_total,
+                    game=escape(gap.task.game), gain=option.gain,
+                    total=option.total, keep=option.keep,
+                ))
                 buttons.append(
                     [
                         {
@@ -325,16 +335,14 @@ class Bot:
                             # едет второй строкой внутри кнопки. Значит подпись
                             # должна называть то, чем варианты различаются, то
                             # есть жертву: имя победителя одинаково у всех
-                            "text": f"{i}. Перестать фармить {option.drop_game}"[:60],
+                            "text": L("telegram.option_button", index=i, drop_game=option.drop_game)[:60],
                             "callback_data": f"drop:{option.drop_campaign_id}",
                         }
                     ]
                 )
-            lines.append(
-                f"Оставить как есть — {escape(gap.task.game)} возьмёт "
-                f"{gap.reachable} из {gap.total}, остальные свои."
-            )
-            buttons.append([{"text": "Оставить как есть", "callback_data": "noop"}])
+            lines.append(L("telegram.keep", game=escape(gap.task.game),
+                           reachable=gap.reachable, total=gap.total))
+            buttons.append([{"text": L("telegram.keep_button"), "callback_data": "noop"}])
         await self.say("\n".join(lines), buttons)
 
     # ---------- команды ----------
@@ -343,56 +351,58 @@ class Bot:
         live = self.app.live
         if self.app.paused_until:
             until = self.app.paused_until.astimezone().strftime("%H:%M")
-            return f"На паузе до {until}."
+            return L("telegram.paused", until=until)
         if not live.game:
-            return f"Не фармит: {escape(live.note)}"
+            return L("telegram.not_farming") + escape(localized(live.note))
         left = max(0, live.required - live.current)
         return (
             f"<b>{escape(live.game)}</b>\n{escape(live.campaign)}\n"
-            f"Канал {escape(live.channel or '—')}, {live.viewers} зрителей\n"
-            f"Прогресс {live.current}/{live.required} мин, осталось {left}."
+            + L("telegram.live", channel=escape(live.channel or "—"), viewers=live.viewers,
+                current=live.current, required=live.required, left=left)
         )
 
     async def cmd_plan(self) -> str:
         plan = self.app.plan or await self.app.replan()
         if not plan.blocks:
-            return "План пуст: активных кампаний по вотчлисту нет."
+            return L("telegram.empty_plan")
         # Кампании идут вперемешку: пока по одной игре нет эфира, «Вахта» смотрит
         # другую. Поэтому у строки не окно, а объём работы и срок, к которому
         # она будет доделана
-        lines = ["<b>В работе</b>"]
+        lines = [L("telegram.in_progress")]
         for block in plan.blocks[:6]:
-            till = block.end.astimezone().strftime("%d.%m %H:%M")
+            till = short_datetime(block.end)
             lines.append(
                 f"{escape(block.task.game)} — {escape(block.task.campaign)}: "
-                f"{_hours(block.minutes)} эфира, до {till}"
+                + L("telegram.block", duration=_hours(block.minutes), until=till)
             )
         if plan.shortfalls:
-            lines.append(f"\nКонфликтов: {len(plan.shortfalls)}")
+            lines.append(L("telegram.conflicts", count=len(plan.shortfalls)))
         return "\n".join(lines)
 
     async def cmd_watchlist(self) -> str:
         rows = self.app.store.watchlist()
         if not rows:
-            return "Вотчлист пуст. Добавить: /add Rust"
-        lines = ["<b>Вотчлист</b>"]
+            return L("telegram.empty_watchlist")
+        lines = [L("telegram.watchlist")]
         for row in rows:
             share = self.app.store.availability(row["game_id"])
-            mark = "нет замеров" if share < 0 else f"эфир {share * 100:.0f}%"
+            mark = (L("telegram.no_samples") if share < 0
+                    else L("telegram.share", percent=f"{share * 100:.0f}"))
             lines.append(f"{row['priority']}. {escape(row['game_name'])} — {mark}")
         return "\n".join(lines)
 
     async def cmd_add(self, name: str) -> str:
         if not name:
-            return "Так: /add Rust"
+            return L("telegram.add_usage")
         from . import scanner
 
         game_id, canonical, slug = await scanner.resolve_game(self.app.tw, name)
         if not game_id:
-            return f"Twitch не знает игру «{escape(name)}»"
+            return L("watcher.unknown_game", game=escape(name))
         added = self.app.store.watch_add(game_id, canonical, slug)
         return (
-            f"Добавил: {escape(canonical)}" if added else f"{escape(canonical)} уже в вотчлисте"
+            L("telegram.added", game=escape(canonical)) if added
+            else L("telegram.exists", game=escape(canonical))
         )
 
     async def cmd_history(self, name: str) -> str:
@@ -404,7 +414,7 @@ class Bot:
                 if name.casefold() in row["game_name"].casefold()
             ]
             if not rows:
-                return f"По «{escape(name)}» пока ничего не забрано"
+                return L("telegram.no_claims", game=escape(name))
             lines = [f"<b>{escape(rows[0]['game_name'])}</b>"]
             for row in rows[:20]:
                 lines.append(f"{row['claimed_at'][:10]} — {escape(row['drop_name'])}")
@@ -412,37 +422,32 @@ class Bot:
 
         totals = store.totals()
         lines = [
-            f"<b>Всего</b>: {totals['drops']} дропов, {_hours(totals['minutes'])} "
-            f"по {totals['games']} играм"
+            L("telegram.history", drops=totals["drops"],
+              drop_word=P(totals["drops"], "plural.drop"),
+              duration=_hours(totals["minutes"]), games=totals["games"],
+              game_word=P(totals["games"], "plural.game_dative"))
         ]
         for row in store.games():
             lines.append(
-                f"{escape(row['name'])} — {row['drops']} дропов, {_hours(row['minutes'])}"
+                f"{escape(row['name'])} — {row['drops']} "
+                f"{P(row['drops'], 'plural.drop')}, {_hours(row['minutes'])}"
             )
         return "\n".join(lines)
 
     async def cmd_pause(self, arg: str) -> str:
-        if arg.lower() in ("off", "выкл", "стоп"):
+        if arg.lower() in ("off", "выкл", "стоп", "stop"):
             self.app.resume()
-            return "Снял с паузы."
+            return L("telegram.resumed")
         span = parse_span(arg) or timedelta(hours=1)
         until = self.app.pause(span)
-        return f"Пауза до {until.astimezone().strftime('%H:%M')}."
+        return L("telegram.pause", until=until.astimezone().strftime('%H:%M'))
 
     async def handle(self, text: str) -> str:
         command, _, rest = text.partition(" ")
         command = command.split("@")[0].lower()
         rest = rest.strip()
         if command in ("/start", "/help"):
-            return (
-                "<b>Вахта</b>\n"
-                "/status — что фармится сейчас\n"
-                "/plan — очередь на ближайшее\n"
-                "/watchlist — игры под наблюдением\n"
-                "/add &lt;игра&gt; — добавить в вотчлист\n"
-                "/history [игра] — что уже забрано\n"
-                "/pause 2ч — пауза, /pause off — снять"
-            )
+            return L("telegram.help")
         if command == "/status":
             return await self.cmd_status()
         if command == "/plan":
@@ -455,7 +460,7 @@ class Bot:
             return await self.cmd_history(rest)
         if command == "/pause":
             return await self.cmd_pause(rest)
-        return "Не знаю такой команды. /help"
+        return L("telegram.unknown")
 
     # ---------- цикл ----------
 
@@ -491,13 +496,13 @@ class Bot:
             campaign_id = data[5:]
             self.app.store.skip(campaign_id)
             await self.call(
-                "answerCallbackQuery", callback_query_id=query["id"], text="Принято"
+                "answerCallbackQuery", callback_query_id=query["id"], text=L("telegram.done")
             )
             await self.app.replan()
-            await self.say("Пересчитал план с учётом решения.")
+            await self.say(L("telegram.replanned"))
         else:
             await self.call(
-                "answerCallbackQuery", callback_query_id=query["id"], text="Оставил как есть"
+                "answerCallbackQuery", callback_query_id=query["id"], text=L("telegram.kept")
             )
 
     async def run(self) -> None:

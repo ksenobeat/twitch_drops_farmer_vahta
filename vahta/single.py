@@ -139,4 +139,5 @@ def complain(text: str) -> None:
     if sys.platform != "win32":
         print(text)
         return
-    ctypes.windll.user32.MessageBoxW(None, text, "Вахта", 0x10)  # MB_ICONERROR
+    from .i18n import L
+    ctypes.windll.user32.MessageBoxW(None, text, L("single.title"), 0x10)  # MB_ICONERROR

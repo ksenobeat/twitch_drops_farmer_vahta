@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 from datetime import timedelta, timezone
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
 from . import __version__
@@ -36,9 +36,12 @@ from . import releases
 from . import scanner
 from . import telegram
 from . import update as upd
+from . import i18n
+from .i18n import L
 from .api import LoginRequired, TwitchError
+from .messages import Message, localized
 from .paths import DATA_DIR, STATIC_DIR
-from .service import Live, Service, await_login
+from .service import Live, Service, _note, await_login, login_failure
 from .settings import THEMES
 
 log = logging.getLogger("vahta")
@@ -73,10 +76,10 @@ async def local_requests(request: Request, call_next):
     """Отсекать чужие сайты и DNS rebinding; native IPC не шлёт Origin."""
     if runtime.SERVER_MODE:
         if remote_access is None:
-            return JSONResponse({"error": "Серверный доступ не настроен"}, 503)
+            return JSONResponse({"error": L("web.not_configured")}, 503)
         return await remote_access.handle(request, call_next)
     if request.url.hostname not in {"127.0.0.1", "localhost", "::1"}:
-        return JSONResponse({"error": "Недопустимый адрес сервера"}, 403)
+        return JSONResponse({"error": L("remote.server_address")}, 403)
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         origin = request.headers.get("origin")
         referer = request.headers.get("referer")
@@ -92,13 +95,20 @@ async def local_requests(request: Request, call_next):
         except ValueError:
             same = False
         if not same or request.headers.get("sec-fetch-site") == "cross-site":
-            return JSONResponse({"error": "Запрос с другого сайта запрещён"}, 403)
+            return JSONResponse({"error": L("remote.cross_site")}, 403)
     return await call_next(request)
 
 
 @api.get("/")
-async def index() -> FileResponse:
-    return FileResponse(PAGE)
+async def index() -> HTMLResponse:
+    """Страница на языке, который выбран сейчас.
+
+    Язык вписывается в `<html lang>` при отдаче, а не спрашивается скриптом
+    отдельным запросом: иначе первые доли секунды окно мелькало бы по-русски.
+    Кэшировать нельзя — после смены языка страница перезагружается.
+    """
+    page = i18n.render_page(PAGE.read_text("utf8"))
+    return HTMLResponse(page, headers={"Cache-Control": "no-store"})
 
 
 @api.get("/healthz")
@@ -136,6 +146,7 @@ def _shell_payload(s: Service) -> dict:
         "twitch": s.tw.login_name or "",
         "telegram": bool(s.bot_job and not s.bot_job.done()),
         "theme": s.settings.theme if s.settings else "system",
+        "lang": i18n.lang(),
         # мастер первого запуска: показывать ли его. Едет тут же, потому что
         # решается это в первый же опрос, до того как человек куда-то нажал
         "onboarded": s.settings.onboarded if s.settings else True,
@@ -371,7 +382,9 @@ def _stuck(s: Service) -> list:
                     "minutes": item.remaining_minutes,
                     "deadline": _iso(item.ends_at) if item.ends_at else "",
                     "until": hold["until"],
-                    "reason": hold["reason"],
+                    # До 0.6 в базе сохранялся русский текст вместо ключа.
+                    "reason": (L("watcher.stalled") if hold["reason"] in
+                               ("watcher.stalled", "Twitch не отдаёт дроп") else hold["reason"]),
                     # Ссылка на привязку — только когда привязки правда нет.
                     # Раньше она стояла всегда, и строка получалась такая:
                     # причина «Twitch не отдаёт дроп», а предлагаемое действие —
@@ -560,7 +573,7 @@ async def watchlist_add(body: GameIn) -> JSONResponse:
     async def go(s: Service) -> tuple[dict, int]:
         game_id, name, slug = await scanner.resolve_game(s.tw, body.game)
         if not game_id:
-            return {"error": f"Twitch не знает игру «{body.game}»"}, 404
+            return {"error": L("watcher.unknown_game", game=body.game)}, 404
         added = s.store.watch_add(game_id, name, slug)
         if added:
             # автопилот мог спать над пустым планом ещё десять минут: добавили
@@ -678,7 +691,8 @@ def _twitch_payload(s: Service) -> dict:
         "login": s.tw.login_name or "",
         "user_id": s.tw.user_id or "",
         "pending": pending,
-        "error": s.login_error,
+        "error": localized(s.login_error),
+        "error_key": getattr(s.login_error, "key", ""),
     }
 
 
@@ -697,8 +711,7 @@ async def twitch_login() -> JSONResponse:
         try:
             device = await s.tw.begin_device_login()
         except (TwitchError, httpx.HTTPError) as exc:
-            s.login_error = (str(exc) if isinstance(exc, TwitchError)
-                             else "Не удалось связаться с Twitch. Попробуй ещё раз позже.")
+            s.login_error = login_failure(exc)
             return _twitch_payload(s)
         # срок жизни кода считаем один раз здесь: `await_login` держит свой
         # дедлайн, но он живёт в задаче, а payload читается раньше неё
@@ -723,7 +736,7 @@ async def twitch_logout() -> JSONResponse:
         s.tw.forget()
         if s.current and not s.current.done():
             s.current.cancel()
-        s.live = Live(note="нужен вход в Twitch")
+        s.live = Live(note=Message("service.login_needed"))
         return {"ok": True}
 
     return JSONResponse(await svc().call(go))
@@ -756,7 +769,7 @@ async def telegram_set(body: TokenIn) -> JSONResponse:
         assert s.tg_config
         me = await telegram.verify(body.token)
         if not me:
-            return {"error": "Telegram не принял этот токен"}, 400
+            return {"error": L("web.bad_token")}, 400
         s.tg_config.token = body.token.strip()
         s.tg_config.chat_id = None  # новый бот — заново назначаем владельца
         s.tg_config.save()
@@ -788,27 +801,24 @@ async def update_check() -> JSONResponse:
     """
 
     if runtime.SERVER_MODE:
-        return JSONResponse({"message": "Сервер обновляется развёртыванием контейнера"}, 409)
+        return JSONResponse({"message": L("web.deploy")}, 409)
 
     async def go(s: Service) -> dict:
         if not await releases.check(s):
-            return {"ok": False, "message": "GitHub не ответил — "
-                    "подробности в vahta.log"}
+            return {"ok": False, "message": L("web.github_error")}
         if not _newer(s.latest_version):
-            return {"ok": True, "message": f"Свежее нет, у тебя {__version__}"}
+            return {"ok": True, "message": L("web.current", version=__version__)}
         if not s.update_url or not s.update_sha256:
-            return {"ok": True, "message": f"Вышла {s.latest_version}, но в релизе "
-                    "нет инсталлера с хэшем — обновиться придётся вручную"}
+            return {"ok": True, "message": L("web.manual", version=s.latest_version)}
         if s.update_ready is None:
             s.update_ready = await upd.prepare(s)
         if s.update_ready is None:
-            return {"ok": False, "message": f"Версия {s.latest_version} есть, "
-                    "но скачать её не вышло — подробности в vahta.log"}
-        action = ("встанет в ближайшую паузу в фарме"
-                  if s.settings is None or s.settings.auto_update
-                  else "можно поставить кнопкой «Поставить сейчас»")
-        return {"ok": True, "message": f"Версия {s.latest_version} скачана "
-                f"и проверена — {action}"}
+            return {"ok": False, "message": L("web.download_error", version=s.latest_version)}
+        if s.settings is None or s.settings.auto_update:
+            action = L("web.auto_update")
+        else:
+            action = L("web.install_now")
+        return {"ok": True, "message": L("web.ready", version=s.latest_version, action=action)}
 
     return JSONResponse(await svc().call(go))
 
@@ -822,19 +832,17 @@ async def update_install() -> JSONResponse:
     """
 
     if runtime.SERVER_MODE:
-        return JSONResponse({"message": "Сервер обновляется развёртыванием контейнера"}, 409)
+        return JSONResponse({"message": L("web.deploy")}, 409)
 
     def go(s: Service) -> dict:
         setup = s.update_ready
         if setup is None or not setup.exists():
-            return {"ok": False, "message": "Скачанного обновления нет"}
+            return {"ok": False, "message": L("web.missing")}
         if not upd.install(setup, s.update_sha256):
-            return {"ok": False, "message": "Инсталлер не запустился — "
-                    "поставь вручную, файл в data/updates"}
+            return {"ok": False, "message": L("web.install_failed")}
         # снимаем только после удачного запуска: не вышло — попробуем ещё
         s.update_ready = None
-        return {"ok": True, "message": "Инсталлер запущен — «Вахта» закроется "
-                "и вернётся уже обновлённой"}
+        return {"ok": True, "message": L("web.installing")}
 
     return JSONResponse(await svc().call(go))
 
@@ -850,6 +858,7 @@ class SettingsIn(BaseModel):
     farm_unlinked: bool | None = None
     auto_update: bool | None = None
     theme: str | None = None
+    lang: str | None = None
 
 
 def _settings_payload(s: Service) -> dict:
@@ -881,11 +890,21 @@ async def settings_set(body: SettingsIn) -> JSONResponse:
                 continue
             if name == "theme" and value not in THEMES:
                 continue  # чужое значение темы молча пропускаем
+            if name == "lang" and value not in i18n.LANGS:
+                continue
             if name == "autostart":
                 autostart.set_enabled(value)  # это реестр, а не файл настроек
                 continue
             setattr(s.settings, name, value)
-        s.settings.save()
+        try:
+            s.settings.save()
+        except OSError:
+            s.settings.lang = i18n.lang()
+            raise
+        if s.settings.lang != i18n.lang():
+            i18n.set_lang(s.settings.lang)
+            if s.language_changed:
+                s.language_changed()
         return _settings_payload(s)
 
     return JSONResponse(await svc().call(go))
@@ -919,7 +938,8 @@ async def settings_test() -> JSONResponse:
     экран или системные настройки, и без кнопки человек об этом не узнает.
     """
     shown = await svc().call(
-        lambda s: s.push("Вахта на связи", "Уведомления работают. Так будут выглядеть дропы.")
+        lambda s: s.push(L("web.test_title"),
+                         L("web.test_body"))
     )
     return JSONResponse({"shown": shown})
 
@@ -996,10 +1016,11 @@ async def inventory() -> JSONResponse:
         try:
             await _inventory(s)
         except LoginRequired:
-            stale = "нужен вход в Twitch"
+            stale = L("service.login_needed")
         except Exception as exc:
-            stale = f"{type(exc).__name__}: {exc}"
-            log.warning("Инвентарь не обновился, показываю свою копию: %s", stale)
+            stale = _note(exc)
+            log.warning("Инвентарь не обновился, показываю свою копию: %s: %s",
+                        type(exc).__name__, exc)
         rewards = _rewards(s)
         totals = s.store.totals()
         games = [
@@ -1057,7 +1078,7 @@ async def inventory_name_game(reward_id: str, body: RewardGameIn) -> JSONRespons
 
     def go(s: Service) -> tuple[dict, int]:
         if not s.store.name_reward_game(reward_id, body.game):
-            return {"ok": False, "message": "Такой награды нет"}, 404
+            return {"ok": False, "message": L("web.no_reward")}, 404
         # Что теперь стоит в строке: стёртая пометка возвращает подстановку,
         # а какая она — знает только эта сторона. Иначе экран показывал бы
         # прочерк там, где игра на самом деле известна
@@ -1088,7 +1109,8 @@ async def inventory_export() -> JSONResponse:
         path = DATA_DIR / f"inventory-{dr.now():%Y-%m-%d}.csv"
         with path.open("w", encoding="utf-8-sig", newline="") as f:
             out = csv.writer(f, delimiter=";")
-            out.writerow(["Получена", "Награда", "Игра", "Всего раз", "Аккаунт привязан"])
+            out.writerow([L("web.csv_received"), L("web.csv_reward"), L("web.csv_game"),
+                          L("web.csv_count"), L("web.csv_linked")])
             for item in rows:
                 out.writerow(
                     [
@@ -1096,7 +1118,7 @@ async def inventory_export() -> JSONResponse:
                         item["name"],
                         item["game"],
                         item["count"],
-                        "да" if item["linked"] else "нет",
+                        L("web.csv_yes") if item["linked"] else L("web.csv_no"),
                     ]
                 )
         return {"name": path.name, "rows": len(rows)}, 200
@@ -1137,7 +1159,7 @@ async def inventory_games() -> JSONResponse:
             return {"games": [], "needs_login": True}
         except Exception as exc:
             log.warning("Игры из инвентаря не пришли: %s: %s", type(exc).__name__, exc)
-            return {"games": [], "error": f"{type(exc).__name__}: {exc}"}
+            return {"games": [], "error": _note(exc)}
         watched = {row["game_id"] for row in s.store.watchlist()}
         games: dict[str, dict] = {}
         for camp in inv.campaigns:
@@ -1179,7 +1201,7 @@ async def watchlist_add_inventory(body: GamesIn) -> JSONResponse:
             return {"added": 0, "needs_login": True}, 200
         except Exception as exc:
             log.warning("Игры из инвентаря не добавились: %s", exc)
-            return {"added": 0, "error": f"{type(exc).__name__}: {exc}"}, 200
+            return {"added": 0, "error": _note(exc)}, 200
         known = {
             camp.game_id: camp for camp in inv.campaigns if camp.game_id
         }
@@ -1205,7 +1227,7 @@ async def watchlist_add_inventory(body: GamesIn) -> JSONResponse:
 async def data_open() -> JSONResponse:
     """Открыть папку с данными — то же, что пункт в трее, но из окна."""
     if runtime.SERVER_MODE:
-        return JSONResponse({"error": "Папка данных находится на сервере"}, 409)
+        return JSONResponse({"error": L("web.data_folder")}, 409)
     os.startfile(DATA_DIR)  # noqa: S606 — своя же папка с данными
     return JSONResponse({"ok": True})
 

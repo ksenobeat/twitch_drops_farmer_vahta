@@ -9,6 +9,7 @@ services:
       VAHTA_PASSWORD_FILE: /run/secrets/web_password
       VAHTA_TRUSTED_PROXY: 172.18.0.2               # IP вашего обратного прокси
       TZ: Europe/Moscow
+      VAHTA_LANG: ru                                # язык при первом запуске, коды в README.md
     volumes:
       - ./data:/data
     secrets:

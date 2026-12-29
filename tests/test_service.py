@@ -16,6 +16,9 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# тест сверяет русские фразы; на английской системе новая установка заговорила бы по-английски
+import os  # noqa: E402
+os.environ.setdefault("VAHTA_LANG", "ru")
 
 import httpx  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -291,7 +294,7 @@ with tempfile.TemporaryDirectory() as raw:
             # --- данные оболочки -----------------------------------------
             shell = c.get("/api/now").json()["shell"]
             check("оболочка едет вместе с «сейчас»", sorted(shell), [
-                "counts", "deadline", "onboarded", "server_mode", "shift", "telegram", "theme",
+                "counts", "deadline", "lang", "onboarded", "server_mode", "shift", "telegram", "theme",
                 "traffic", "twitch", "update", "update_ready", "update_url",
                 "version"])
             # плашка об обновлении: сравнение версий делает служба, и своя

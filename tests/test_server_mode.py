@@ -9,6 +9,9 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# тест сверяет русские фразы; на английской системе новая установка заговорила бы по-английски
+import os  # noqa: E402
+os.environ.setdefault("VAHTA_LANG", "ru")
 import httpx
 from vahta import paths, remote, runtime, update, web
 from vahta.settings import Settings

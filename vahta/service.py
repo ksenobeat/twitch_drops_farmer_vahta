@@ -22,7 +22,7 @@ import inspect
 import logging
 import sqlite3
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from time import monotonic
@@ -36,6 +36,8 @@ from . import scanner
 from . import telegram
 from . import update as upd
 from . import watcher as w
+from .i18n import L
+from .messages import Message, localized, short_datetime
 from .api import LoginRequired, Twitch, TwitchError
 from .paths import DATA_DIR, DB_PATH
 from .settings import Settings
@@ -88,7 +90,7 @@ class Live:
     current: int = 0
     required: int = 0
     box_art: str = ""
-    note: str = "простой"
+    note: str = field(default_factory=lambda: Message("service.idle"))
     # какой по счёту дроп кампании сейчас идёт и сколько их всего: прогресс
     # внутри кампании общий, дропы — вехи одного потока просмотра
     drop: int = 0
@@ -103,7 +105,8 @@ class Live:
             "current": self.current,
             "required": self.required,
             "boxArt": self.box_art,
-            "note": self.note,
+            "note": localized(self.note),
+            "note_key": getattr(self.note, "key", ""),
             "drop": self.drop,
             "drops": self.drops,
             "farming": bool(self.game),
@@ -128,6 +131,7 @@ class Service:
         # Чем открыть окно. Ставит трей; через это второй запуск просит первый
         # показаться, а сама служба окном не владеет и не должна.
         self.open_ui = None
+        self.language_changed = None  # обновить нативное меню и заголовок
         # Чем выйти совсем. Тоже ставит трей — это его же «Выход». Нужно
         # инсталлеру: обновление ставится поверх запущенной «Вахты», и попросить
         # её выйти по-человечески лучше, чем просить об этом человека или
@@ -264,7 +268,7 @@ class Service:
         self.games_have = games.собрана()
         self.settings = Settings(DATA_DIR / "settings.json")
         self.tg_config = telegram.Config(DATA_DIR / "telegram.json")
-        self.live = Live(note="проверяю вход в Twitch")
+        self.live = Live(note=Message("service.checking_login"))
         self.jobs.append(asyncio.create_task(self._begin()))
         log.info("Служба поднята")
 
@@ -275,12 +279,12 @@ class Service:
         except LoginRequired:
             # служба должна работать и без токена — вход делается в интерфейсе
             log.info("Twitch: входа нет, жду авторизации через интерфейс")
-            self.live = Live(note="нужен вход в Twitch")
+            self.live = Live(note=Message("service.login_needed"))
         except Exception as exc:
             # нет сети, Twitch лёг, DPI — не повод не запускаться. Автопилот
             # повторит сам, а в интерфейсе будет видно, что происходит.
             log.warning("Twitch недоступен при старте: %s: %s", type(exc).__name__, exc)
-            self.live = Live(note="нет связи с Twitch")
+            self.live = Live(note=Message("service.offline"))
 
         if self.tg_config and self.tg_config.token:
             await self.start_bot()
@@ -383,7 +387,7 @@ class Service:
         self.paused_until = dr.now() + span
         if self.current and not self.current.done():
             self.current.cancel()
-        self.live = Live(note="на паузе")
+        self.live = Live(note=Message("service.paused"))
         return self.paused_until
 
     def resume(self) -> None:
@@ -391,7 +395,7 @@ class Service:
         # надпись меняем сразу, не дожидаясь автопилота: тот спит до полуминуты,
         # а потом ещё уходит в обход вотчлиста — всё это время экран показывал бы
         # «на паузе», хотя пауза уже снята
-        self.live = Live(note="возвращаюсь")
+        self.live = Live(note=Message("service.resuming"))
         self.wake()
 
     async def replan(self, on_game=None) -> planner.Plan:
@@ -471,10 +475,6 @@ class Service:
             return False
 
 
-def _when(moment) -> str:
-    return moment.astimezone().strftime("%d.%m %H:%M") if moment else "?"
-
-
 async def replan(app: Service, on_game=None) -> planner.Plan:
     unlinked = bool(app.settings and app.settings.farm_unlinked)
     # Инвентарь читается здесь, один раз на весь обход: он один на аккаунт,
@@ -490,7 +490,7 @@ async def replan(app: Service, on_game=None) -> planner.Plan:
             if not drop.claimable:
                 continue
             if not await dr.claim(app.tw, drop):
-                raise TwitchError("Twitch пока не подтвердил получение готового дропа")
+                raise TwitchError(L("service.claim_unconfirmed"))
             # Persist each success immediately: a later claim or refresh can
             # fail, and already collected rewards must survive that failure.
             app.store.record_claim(campaign, drop)
@@ -514,8 +514,9 @@ async def replan(app: Service, on_game=None) -> planner.Plan:
             await app.tell(lambda bot, s=status, g=group: bot.new_campaign(s.name, g))
             fresh = min(group, key=lambda item: item.ends_at or dr.FAR_FUTURE)
             app.push(
-                "Кампания открылась",
-                f"{status.name} — {fresh.name}\nУже в плане, до {_when(fresh.ends_at)}",
+                L("service.campaign_opened"),
+                L("service.campaign_plan", game=status.name, campaign=fresh.name,
+                  ends=short_datetime(fresh.ends_at)),
             )
     tasks = planner.make_tasks(statuses, app.store)
     app.plan = planner.build(tasks)
@@ -532,15 +533,15 @@ async def replan(app: Service, on_game=None) -> planner.Plan:
         # не успеваем вообще ничего — вот там решение и правда есть
         if gap.empty:
             app.push(
-                "Кампания не успевает",
+                L("service.deadline_missed"),
                 f"{gap.task.game}: {gap.task.campaign}\n"
-                f"Ни один дроп не успеет до дедлайна — разбери во вкладке «Сейчас»",
+                + L("service.deadline_missed_body"),
             )
         else:
             app.push(
-                "Влезает не целиком",
+                L("service.partial"),
                 f"{gap.task.game}: {gap.task.campaign}\n"
-                f"Успеем {gap.reachable} из {gap.total} — последний не влезает",
+                + L("service.partial_body", reachable=gap.reachable, total=gap.total),
             )
     return app.plan
 
@@ -565,18 +566,19 @@ async def announce_rewards(app: Service, fresh: list[str]) -> None:
     if not names:
         return
     if len(names) == 1:
-        app.push("Новая награда", f"{names[0]}\nПоявилась в инвентаре Twitch")
+        app.push(L("service.reward"),
+                 names[0] + L("service.reward_body"))
     else:
         app.push(
-            "Новые награды",
-            f"{len(names)} шт.: {', '.join(names[:3])}"
+            L("service.rewards"),
+            L("service.rewards_count", count=len(names)) + ", ".join(names[:3])
             + ("…" if len(names) > 3 else "")
-            + "\nПоявились в инвентаре Twitch",
+            + L("service.rewards_body"),
         )
     await app.tell(lambda bot: bot.new_rewards(names))
 
 
-def _note(exc: Exception) -> str:
+def _note(exc: Exception) -> Message:
     """Во что превратить упавший запрос на экране «Сейчас».
 
     Сырой текст исключения там читается как отказ программы, хотя почти всегда
@@ -590,11 +592,11 @@ def _note(exc: Exception) -> str:
     if (isinstance(exc, sqlite3.Error)
             and (getattr(exc, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL
                  or "database or disk is full" in str(exc).lower())):
-        return "на диске ВАХТЫ закончилось место"
+        return Message("service.disk_full")
     if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
-        return "на диске ВАХТЫ закончилось место"
+        return Message("service.disk_full")
     if isinstance(exc, sqlite3.Error):
-        return "не удалось записать или прочитать данные ВАХТЫ"
+        return Message("service.data_error")
     # `gql` заворачивает сетевой отказ в свой «Сеть недоступна: …», и домен
     # там уже не разобрать — берём исходное исключение, оно приложено причиной
     if isinstance(exc, TwitchError) and isinstance(exc.__cause__, httpx.TransportError):
@@ -604,15 +606,17 @@ def _note(exc: Exception) -> str:
             host = exc.request.url.host
         except RuntimeError:  # httpx не привязал запрос к исключению
             host = ""
-        return f"{host} не открывается" if host else "нет связи с Twitch"
+        if host:
+            return Message("service.unreachable", host=host)
+        return Message("service.offline")
     if isinstance(exc, (TwitchError, httpx.HTTPError)):
-        return "Twitch отвечает ошибкой"
-    return "внутренняя ошибка ВАХТЫ"
+        return Message("service.twitch_error")
+    return Message("service.internal_error")
 
 
 async def autopilot(app: Service) -> None:
     """Фармить то, что стоит первым в плане, и пересматривать после каждого дропа."""
-    last_error = ""
+    last_error = None
     login_doubts = 0
     error_alert = telegram.FarmErrorAlert()
     progress_alert = telegram.FarmProgressAlert()
@@ -624,7 +628,7 @@ async def autopilot(app: Service) -> None:
             # его посреди ломтя значило бы отнять у человека минуты, которые
             # Twitch не вернёт.
             if setup := upd.take(app):
-                app.live = Live(note="ставлю обновление")
+                app.live = Live(note=Message("service.updating"))
                 if upd.install(setup, app.update_sha256):
                     # дальше инсталлер сам попросит нас выйти (`--quit`)
                     # и поднимет обратно уже новую версию
@@ -633,7 +637,7 @@ async def autopilot(app: Service) -> None:
 
             if app.paused_until and dr.now() < app.paused_until:
                 progress_alert.reset()
-                app.live = Live(note="на паузе")
+                app.live = Live(note=Message("service.paused"))
                 await app.rest(30)
                 continue
             app.paused_until = app.paused_since = None
@@ -648,10 +652,11 @@ async def autopilot(app: Service) -> None:
             # неподвижная надпись всё это время читается как «зависла».
             # Ксен на живой 0.3.1 так и решил — поставил паузу и запустил
             # заново, хотя обход шёл своим чередом
-            app.live = Live(note="обхожу список игр")
+            app.live = Live(note=Message("service.checking_games"))
             plan = await app.replan(
                 lambda number, total, game: setattr(
-                    app, "live", Live(note=f"обхожу список: {game} · {number} из {total}")
+                    app, "live", Live(note=Message("service.checking_game", game=game,
+                                                   number=number, total=total))
                 ),
             )
             built = monotonic()
@@ -663,23 +668,23 @@ async def autopilot(app: Service) -> None:
                 continue
             if not plan.blocks:
                 progress_alert.reset()
-                last_error = ""
+                last_error = None
                 error_alert.clear()
-                app.live = Live(note="фармить нечего")
+                app.live = Live(note=Message("service.no_work"))
                 await app.rest(600)
                 continue
 
             def tick(campaign: dr.Campaign, channel, current: int, required: int) -> None:
                 progress_alert.observe((campaign.id, required), current)
                 nonlocal last_error
-                last_error = ""
+                last_error = None
                 error_alert.clear()
                 app.live.campaign = campaign.name
                 app.live.channel = channel.display_name
                 app.live.viewers = channel.viewers
                 app.live.current = current
                 app.live.required = required
-                app.live.note = "в эфире"
+                app.live.note = Message("service.live")
                 # забранные вехи + текущая: «дроп 3 из 4»
                 app.live.drops = len(campaign.drops)
                 app.live.drop = min(len(campaign.drops),
@@ -696,9 +701,10 @@ async def autopilot(app: Service) -> None:
                     # Дроп мог прийти сам, без клейма: сказать «забран» про то,
                     # чего мы не забирали, — значит соврать в мелочи, которую
                     # человек однажды заметит в инвентаре
-                    "Дроп пришёл сам" if drop.granted else "Дроп забран",
-                    f"{drop.name}\n{campaign.game} — {done} из {len(campaign.drops)} "
-                    "по кампании",
+                    (L("service.granted") if drop.granted
+                     else L("service.claimed")),
+                    L("service.drop_progress", drop=drop.name, game=campaign.game,
+                      done=done, total=len(campaign.drops)),
                 )
 
             # Идём по плану сверху вниз, пока не найдём задачу, которую можно
@@ -720,7 +726,7 @@ async def autopilot(app: Service) -> None:
                 )
                 if head is None:
                     progress_alert.reset()
-                    app.live = Live(note="жду подходящий канал")
+                    app.live = Live(note=Message("service.waiting_channel"))
                     await app.rest(60)
                     break
 
@@ -731,7 +737,7 @@ async def autopilot(app: Service) -> None:
                         game=head.game,
                         campaign=head.campaign,
                         box_art=app.store.box_art(head.game_id),
-                        note="ищу канал",
+                        note=Message("service.looking_channel"),
                     )
                 app.current = asyncio.create_task(
                     w.watch(
@@ -755,7 +761,7 @@ async def autopilot(app: Service) -> None:
                         await progress_alert.check(app.bot)
                 finally:
                     progress_alert.end_watch()
-                last_error = ""
+                last_error = None
                 error_alert.clear()
                 if outcome == w.NO_CHANNEL:
                     app.quiet[head.game_id] = monotonic() + QUIET_FOR
@@ -785,15 +791,15 @@ async def autopilot(app: Service) -> None:
             log.warning("Twitch: нужен вход заново (%s)", exc)
             # цикл крутится каждые 15 секунд, а сказать надо один раз —
             # признак того, что уже сказали, и есть текущая пометка
-            if last_error != "нужен вход в Twitch":
+            login_note = Message("service.login_needed")
+            if last_error != login_note.identity:
                 app.push(
-                    "Нужен вход в Twitch",
-                    "Токен больше не действует. Фарм остановлен до входа "
-                    "во вкладке «Настройки».",
+                    L("service.login_title"),
+                    L("service.login_body"),
                 )
-            last_error = "нужен вход в Twitch"
-            app.live = Live(note=last_error)
-            await error_alert.notify(app.bot, last_error)
+            last_error = login_note.identity
+            app.live = Live(note=login_note)
+            await error_alert.notify(app.bot, login_note)
             await asyncio.sleep(15)
         except Exception as exc:
             log.error("Автопилот споткнулся: %s: %s", type(exc).__name__, exc)
@@ -802,12 +808,19 @@ async def autopilot(app: Service) -> None:
             # 2026 фарм простоял четыре часа с надписью «ошибка: [Errno 11004]
             # getaddrinfo failed»: сырой errno не говорит человеку ничего,
             # а молча стоять — тем более
-            if last_error != note:
-                app.push("Фарм остановлен", note)
-            last_error = note
+            if last_error != note.identity:
+                app.push(L("service.stopped"), note)
+            last_error = note.identity
             app.live = Live(note=note)
             await error_alert.notify(app.bot, note)
             await asyncio.sleep(120)
+
+
+def login_failure(exc: Exception) -> str:
+    """Сохраняем переводимый текст Twitch, без подробностей сбоев транспорта."""
+    if isinstance(exc, TwitchError) and exc.args and isinstance(exc.args[0], str):
+        return exc.args[0]
+    return Message("web.login_offline")
 
 
 async def await_login(app: Service, device: dict) -> None:
@@ -825,10 +838,10 @@ async def await_login(app: Service, device: dict) -> None:
                 app.pending_login = None
                 log.info("Twitch: вошёл как %s", app.tw.login_name)
                 return
-        app.login_error = "Код истёк, начни заново"
+        app.login_error = Message("service.code_expired")
     except Exception as exc:
         if app.pending_login is device:
-            app.login_error = str(exc)
+            app.login_error = login_failure(exc)
         log.error("Вход в Twitch не удался: %s", exc)
     finally:
         if app.pending_login is device:

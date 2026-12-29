@@ -10,8 +10,7 @@ is actually live with drops enabled.
 It has a campaign catalog, a watchlist, a two-week schedule, your reward
 inventory, and Windows and Telegram notifications.
 
-> **The interface is in Russian for now**, and so are the CLI output and the
-> Telegram bot's replies. An English UI is planned.
+Vahta 0.6.0 offers [17 language options](#language).
 
 Two ways to run it, with the same code and the same web interface:
 
@@ -67,7 +66,7 @@ Most drop miners pick a campaign and watch until it is done. Vahta plans.
 | My games | the watchlist; order is priority, drag to reorder |
 | Catalog | every active Twitch drop campaign, with links to connect your game account |
 | Inventory | all your Twitch rewards, plus hours farmed per game |
-| Settings | Twitch login, Telegram bot, theme, notifications, updates |
+| Settings | Twitch login, Telegram bot, language, theme, notifications, updates |
 
 You can add a game to the watchlist before it has any campaign. The scanner
 notices when one opens and tells you.
@@ -89,6 +88,32 @@ Updates install themselves between watch slices, never mid-stream, after the
 installer's SHA-256 is checked against the one GitHub publishes for the
 release.
 
+## Language
+
+Choose a language in the Windows installer, in the first-run wizard or
+under **Settings**. The app window, tray menu, Windows notifications, web
+panel, sign-in page and Telegram bot share that choice. Bot commands, CLI
+output and technical logs are unchanged.
+
+| Language | Code | Language | Code |
+|---|---|---|---|
+| English | `en` | Czech | `cs` |
+| French | `fr` | Slovak | `sk` |
+| Russian | `ru` | Hungarian | `hu` |
+| German | `de` | Romanian | `ro` |
+| Spanish (Spain) | `es` | Turkish | `tr` |
+| Spanish (Mexico) | `es-MX` | Japanese | `ja` |
+| Italian | `it` | Korean | `ko` |
+| Portuguese (Portugal) | `pt` | Chinese (Simplified) | `zh-CN` |
+| Polish | `pl` | | |
+
+Updates keep the language saved in `data/settings.json`. If you have an
+older settings file without a `lang` entry, Vahta stays in Russian.
+
+On a fresh install, Vahta checks `VAHTA_LANG` first, then the Windows
+installer selection (`setup-lang.txt` next to the exe), then your system
+language. If none match, it uses English.
+
 ## Self-hosting with Docker
 
 Server mode runs the same service and web UI without the window, tray or
@@ -106,7 +131,7 @@ python3 -c "import secrets; print(secrets.token_urlsafe(24))" > secrets/web_pass
 sudo chown -R 10001:10001 secrets data
 chmod 0400 secrets/web_password && chmod 0700 data
 
-cp deploy/docker-compose.example.yml docker-compose.yml   # set your URL and proxy IP
+cp deploy/docker-compose.example.yml docker-compose.yml   # set your URL, proxy IP and language
 docker compose up -d
 ```
 
@@ -121,6 +146,7 @@ twitch.tv/activate. Vahta never sees your Twitch password.
 | `VAHTA_TRUSTED_PROXY` | yes | IP of the reverse proxy allowed to set `X-Forwarded-*`; one address, not `*` |
 | `VAHTA_DATA_DIR` | no | data directory, `/data` in the image; mount it as a persistent volume |
 | `TZ` | no | time zone for logs and the schedule |
+| `VAHTA_LANG` | no | [Language code](#language) for a fresh install, e.g. `es-MX`. The Compose example sets `ru`. The stock image defaults to English. Change the language later in Settings. |
 
 The panel listens on port 8420 inside the container and is meant to sit behind
 a reverse proxy with HTTPS (Caddy, nginx, Traefik) that passes the original

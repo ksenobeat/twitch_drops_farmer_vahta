@@ -34,6 +34,7 @@ import webbrowser
 import uvicorn
 
 from . import autostart, mark, single
+from .i18n import L
 from .paths import DATA_DIR
 from .window import MIN_HEIGHT, MIN_WIDTH, Frame, geometry, remember, to_front
 
@@ -42,7 +43,6 @@ log = logging.getLogger("vahta")
 HOST = "127.0.0.1"
 PORT = 8420
 URL = f"http://{HOST}:{PORT}"
-TITLE = "Вахта"
 
 # Ключ «выйди, если запущена». Им пользуется инсталлер перед обновлением:
 # «Вахта» держит свой exe открытым, а знать про порт и HTTP инсталлеру незачем
@@ -116,6 +116,7 @@ class Tray:
         self.service.notifier = self.toast
         # второй запуск стучится сюда через /api/window/show
         self.service.open_ui = self.open_ui
+        self.service.language_changed = self.refresh_language
         # а инсталлер перед обновлением — сюда, через /api/quit
         self.service.quit_ui = self.quit
         self.service.start()
@@ -169,7 +170,7 @@ class Tray:
     def open_ui(self, *_) -> None:
         """Показать окно. Есть — поднять поверх всех, нет — попросить создать."""
         if self.window is not None:
-            to_front(TITLE)
+            to_front(self.window.title)
         else:
             self.wanted.set()
 
@@ -192,20 +193,36 @@ class Tray:
             self.icon.stop()
         self.wanted.set()  # разбудить главный поток, если он ждёт
 
+    def refresh_language(self) -> None:
+        """Win32 хранит готовое меню между открытиями, поэтому пересобираем его."""
+        title = L("single.title")
+        if self.icon is not None:
+            try:
+                self.icon.title = title
+                self.icon.update_menu()
+            except Exception as exc:
+                log.debug("Меню трея обновить не вышло: %s", exc)
+        if self.window is not None:
+            try:
+                self.window.set_title(title)
+            except Exception as exc:  # окно могли закрыть во время сохранения
+                log.debug("Заголовок окна обновить не вышло: %s", exc)
+
     def menu(self):
         import pystray
 
+        # pystray запрашивает подписи при сборке меню, в том числе в update_menu
         return pystray.Menu(
-            pystray.MenuItem("Открыть Вахту", self.open_ui, default=True),
+            pystray.MenuItem(lambda item: L("app.open"), self.open_ui, default=True),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Папка с данными", self.open_data),
+            pystray.MenuItem(lambda item: L("app.data_folder"), self.open_data),
             pystray.MenuItem(
-                "Запускать при входе в систему",
+                lambda item: L("app.autostart"),
                 self.toggle_autostart,
                 checked=lambda item: autostart.is_enabled(),
             ),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Выход", self.quit),
+            pystray.MenuItem(lambda item: L("app.quit"), self.quit),
         )
 
     # --- окно ----------------------------------------------------------------
@@ -268,7 +285,7 @@ class Tray:
         import webview
 
         self.window = webview.create_window(
-            TITLE, URL,
+            L("single.title"), URL,
             min_size=(MIN_WIDTH, MIN_HEIGHT),
             background_color="#100e17",  # тёмный фон до загрузки — вместо белой вспышки
             # титульная строка своя, нарисована в макетах; easy_drag выключен,
@@ -296,7 +313,7 @@ class Tray:
         import pystray
 
         self.thread.start()
-        self.icon = pystray.Icon("vahta", mark.tray(64, 0.0), TITLE, self.menu())
+        self.icon = pystray.Icon("vahta", mark.tray(64, 0.0), L("single.title"), self.menu())
         # свой цикл сообщений в своём потоке: главный нужен окну
         self.icon.run_detached()
         threading.Thread(target=self.watch_icon, daemon=True).start()
@@ -392,6 +409,9 @@ def run() -> None:
         encoding="utf8",
     )
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    # язык нужен раньше службы: о занятом порте говорят ещё до неё
+    from .settings import Settings
+    Settings(DATA_DIR / "settings.json")
 
     # `--quit` — просьба выйти, а не запуск. Ею пользуется инсталлер перед
     # обновлением: exe знает и порт, и адрес, а инсталлеру знать их незачем.
@@ -412,11 +432,7 @@ def run() -> None:
         single.wake(URL)
         return
     if single.port_taken(HOST, PORT):
-        single.complain(
-            f"Порт {PORT} занят другой программой — «Вахта» не сможет "
-            "показать интерфейс.\n\nЗакрой программу, которая его держит, "
-            "и запусти заново."
-        )
+        single.complain(L("app.port_busy", port=PORT))
         return
 
     try:

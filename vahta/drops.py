@@ -11,6 +11,8 @@ from time import monotonic
 
 from . import constants as c
 from .api import LoginRequired, TemporaryTwitchError, Twitch, TwitchError
+from .i18n import L
+from .messages import short_datetime
 
 log = logging.getLogger("vahta")
 
@@ -55,7 +57,8 @@ class Drop:
 
     def __str__(self) -> str:
         mark = "~" if self.granted else "+" if self.claimed else " "
-        return f"[{mark}] {self.name} — {self.current_minutes}/{self.required_minutes} мин"
+        return L("drops.progress", mark=mark, name=self.name,
+                 current=self.current_minutes, required=self.required_minutes)
 
 
 @dataclass
@@ -100,9 +103,10 @@ class Campaign:
 
     def __str__(self) -> str:
         # Twitch отдаёт время в UTC, показываем в местном
-        ends = self.ends_at.astimezone().strftime("%d.%m %H:%M") if self.ends_at else "?"
+        ends = short_datetime(self.ends_at)
         got = sum(d.claimed for d in self.drops)
-        return f"{self.game} — {self.name} (до {ends}, {got}/{len(self.drops)})"
+        return L("drops.summary", game=self.game, name=self.name,
+                 ends=ends, got=got, total=len(self.drops))
 
 
 def _parse_drops(raw: list[dict] | None) -> list[Drop]:
@@ -153,10 +157,10 @@ async def list_campaigns(tw: Twitch) -> list[Campaign]:
     data = await tw.gql(c.campaigns())
     user = data.get("currentUser")
     if not user:
-        raise LoginRequired("Twitch не подтвердил аккаунт для каталога кампаний")
+        raise LoginRequired(L("drops.catalog_account"))
     raw = user.get("dropCampaigns")
     if raw is None:
-        raise TwitchError("Twitch не отдаёт каталог кампаний для этого входа. Фарм не запущен; требуется совместимый способ авторизации.")
+        raise TwitchError(L("drops.catalog_unavailable"))
     return [_parse_campaign(item) for item in raw]
 
 
@@ -167,13 +171,13 @@ class CampaignUnavailable(LookupError):
 async def campaign_details(tw: Twitch, campaign_id: str) -> Campaign:
     """Полная кампания: дропы, требования, разрешённые каналы."""
     if not tw.user_id:
-        raise LoginRequired("Нужен ID аккаунта Twitch для деталей кампании")
+        raise LoginRequired(L("drops.account_needed"))
     data = await tw.gql(c.campaign_details(campaign_id, tw.user_id))
     if data.get("user") is None:
-        raise TwitchError("Twitch не вернул аккаунт для запроса деталей кампании")
+        raise TwitchError(L("drops.account_missing"))
     raw = (data.get("user") or {}).get("dropCampaign")
     if not raw:
-        raise CampaignUnavailable(f"Кампания {campaign_id} не найдена")
+        raise CampaignUnavailable(L("drops.not_found", campaign=campaign_id))
     return _parse_campaign(raw)
 
 
@@ -348,10 +352,10 @@ async def inventory(tw: Twitch) -> Inventory:
     # секунду после входа. Сбои Twitch сюда не попадают — они приходят
     # ошибками и пятисотыми, их ловит `gql`
     if data.get("currentUser") is None:
-        raise LoginRequired("Twitch не признал аккаунт: инвентарь спрашивать некому")
+        raise LoginRequired(L("drops.inventory_account"))
     inv = data["currentUser"].get("inventory")
     if inv is None:
-        raise TwitchError("Twitch не вернул инвентарь аккаунта")
+        raise TwitchError(L("drops.inventory_unavailable"))
     result = Inventory(
         campaigns=[_parse_campaign(item) for item in inv.get("dropCampaignsInProgress") or []],
         rewards=[

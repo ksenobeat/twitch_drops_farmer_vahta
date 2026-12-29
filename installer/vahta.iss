@@ -1,4 +1,4 @@
-; Инсталлер «Вахты». Нужен Inno Setup 6.3 или новее.
+; Инсталлер «Вахты». Нужен Inno Setup 6.5 или новее.
 ;
 ;     env\Scripts\python.exe build.py
 ;     "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\vahta.iss
@@ -22,7 +22,7 @@
 
 #include "version.iss"     ; #define AppVersion — пишет build.py из vahta/__init__.py
 
-#define Name "Вахта"
+#define Name "{cm:VahtaName}"
 #define Exe "Вахта.exe"
 ; Один на всё: и в [Setup], и в ключе деинсталляции, который читает [Code].
 ; Меняться ему нельзя — со сменой прошлая установка перестанет быть «прошлой»,
@@ -40,6 +40,8 @@ AppPublisherURL={#Site}
 AppVerName={#Name} {#AppVersion}
 UninstallDisplayName={#Name} {#AppVersion}
 VersionInfoVersion={#AppVersion}
+VersionInfoDescription=Vahta Setup
+VersionInfoProductName=Vahta
 DefaultDirName={localappdata}\Programs\Vahta
 DefaultGroupName={#Name}
 DisableProgramGroupPage=yes
@@ -50,6 +52,8 @@ PrivilegesRequired=lowest
 ; спрашивало бы заново то, на что человек уже отвечал.
 UsePreviousAppDir=yes
 UsePreviousTasks=yes
+UsePreviousLanguage=yes
+ShowLanguageDialog=yes
 ; «Вахта» живёт в трее и держит свои файлы открытыми. Сначала её просят выйти
 ; по-человечески (см. [Code]); если не вышло — сработает эта проверка и
 ; инсталлер попросит закрыть руками. Имя мьютекса то же, что в vahta/single.py
@@ -64,13 +68,13 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 
-[Languages]
-Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
+; Языки, собственные сообщения и setup-lang.txt создаёт installer/messages.py
+; из тех же словарей, что читает программа. На обновлении settings.json важнее.
+#include "..\build\installer-messages.iss"
 
 [Tasks]
-Name: "desktopicon"; Description: "Ярлык на рабочем столе"; GroupDescription: "Ярлыки:"
-Name: "autostart"; Description: "Запускать «Вахту» вместе с Windows"; \
-  GroupDescription: "Автозапуск:"
+Name: "desktopicon"; Description: "{cm:VahtaDesktop}"; GroupDescription: "{cm:VahtaShortcuts}"
+Name: "autostart"; Description: "{cm:VahtaAutostart}"; GroupDescription: "{cm:VahtaStartup}"
 
 [InstallDelete]
 ; Состав _internal меняется от сборки к сборке: PyInstaller переименовывает
@@ -85,7 +89,8 @@ Type: filesandordirs; Name: "{app}\_internal"
 ; намеренно: стоит один раз запустить собранную «Вахту» из dist, чтобы что-то
 ; проверить, и рядом с exe появится папка с чужим входом в Twitch — которая
 ; молча уехала бы в инсталлер и перезаписала данные у того, кто его поставит.
-Source: "..\dist\Вахта\*"; DestDir: "{app}"; Excludes: "data,data\*"; \
+; Файл языка для текущей установки уже задан в installer-messages.iss.
+Source: "..\dist\Вахта\*"; DestDir: "{app}"; Excludes: "data,data\*,setup-lang.txt"; \
   Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
@@ -104,7 +109,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; \
 ; Работала до обновления — поднимаем молча: человек не просил её выключать,
 ; это сделали мы. Не работала — предлагаем галочкой, как при первой установке.
 Filename: "{app}\{#Exe}"; Flags: nowait; Check: WasRunning
-Filename: "{app}\{#Exe}"; Description: "Запустить {#Name}"; \
+Filename: "{app}\{#Exe}"; Description: "{cm:VahtaLaunch}"; \
   Flags: nowait postinstall skipifsilent; Check: not WasRunning
 
 [Code]
@@ -170,9 +175,8 @@ begin
     данные и вход в Twitch останутся на месте. }
   if (CurPageID = wpReady) and (PreviousVersion <> '') then
     WizardForm.ReadyMemo.Lines.Insert(0,
-      'Обновление: ' + PreviousVersion + '  ->  {#AppVersion}' + #13#10
-      + 'Папка data остаётся как есть — вход в Twitch и история'
-      + ' не тронуты.' + #13#10);
+      FmtMessage(CustomMessage('VahtaUpdate'), [PreviousVersion, '{#AppVersion}'])
+      + #13#10 + CustomMessage('VahtaKeep') + #13#10);
 end;
 
 function HasWebView2: Boolean;
@@ -202,9 +206,7 @@ begin
     Exec(ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe'),
          '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, Code);
   except
-    MsgBox('Не вышло поставить компонент WebView2. «Вахта» установится и будет'
-      + #13#10 + 'работать, но интерфейс откроется в браузере.',
-      mbInformation, MB_OK);
+    SuppressibleMsgBox(CustomMessage('VahtaWebview'), mbInformation, MB_OK, IDOK);
   end;
 end;
 
@@ -237,9 +239,8 @@ begin
     (/VERYSILENT /SUPPRESSMSGBOXES) обычный MsgBox не показывается и отвечает
     «да» — проверено, данные сносило молча. Здесь ответ по умолчанию задаётся
     явно, и тихое удаление данные сохраняет. }
-  if SuppressibleMsgBox('Удалить данные «Вахты» — вход в Twitch'
-      + #13#10 + 'и историю фарма?' + #13#10#13#10
-      + 'Их стоит оставить, если «Вахта» ещё вернётся.',
+  if SuppressibleMsgBox(CustomMessage('VahtaDelete') + #13#10#13#10
+      + CustomMessage('VahtaReminder'),
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
     DelTree(Data, True, True, True);
 end;
