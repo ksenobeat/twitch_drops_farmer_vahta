@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from time import monotonic
 
@@ -64,6 +64,10 @@ STALE_LIMIT = 5
 # за двадцать часов и 193 сессии, не давшие ни одной засчитанной минуты.
 ADOPT_LIMIT = 3
 
+# При неполном ответе Twitch даём шанс другому каналу, но не занимаем
+# очередь всей сотней из каталога, если минуты так и не пошли.
+MAX_UNCONFIRMED = 2
+
 
 @dataclass
 class Channel:
@@ -71,6 +75,7 @@ class Channel:
     login: str
     display_name: str
     viewers: int = 0
+    unconfirmed: bool = field(default=False, compare=False)
 
 
 @dataclass
@@ -134,9 +139,10 @@ async def channel_campaigns(tw: Twitch, channel: Channel) -> set[str] | None:
 
 
 async def pick_channel(
-    tw: Twitch, slug: str, campaigns: list[dr.Campaign], avoid: set[str] = frozenset()
+    tw: Twitch, slug: str, campaigns: list[dr.Campaign], avoid: set[str] = frozenset(),
+    *, prefer_session: bool = False,
 ) -> tuple[Channel, dr.Campaign] | None:
-    """Канал + кампания, по которой на нём реально капает.
+    """Выбрать канал и кампанию. Неполный список требует проверки просмотром.
 
     Из доступного берём кампанию, которая кончается раньше — она рискует
     больше остальных. `avoid` — логины, на которых счёт только что стоял:
@@ -145,7 +151,6 @@ async def pick_channel(
     """
     if not campaigns:
         return None
-    by_id = {item.id: item for item in campaigns}
     game = campaigns[0].game
     skip = {login.casefold() for login in avoid}
 
@@ -171,36 +176,60 @@ async def pick_channel(
     # по замеру 31 июля дропсы шли на 8–10 каналов из первых десяти выдачи.
     # Один запрос на кандидата дешевле трёх минут просмотра впустую, поэтому
     # проверка остаётся; обычно она же и последняя — первый кандидат подходит.
-    open_ids = {item.id for item in campaigns if not item.allowed_channels}
-    if open_ids:
+    partial: list[Channel] = []
+    open_campaigns = [item for item in campaigns if not item.allowed_channels]
+    open_campaigns.sort(key=lambda item: item.ends_at or dr.FAR_FUTURE)
+    if open_campaigns:
         for channel in listed:
             available = await channel_campaigns(tw, channel)
             if available is None:
                 # Directory is filtered by DROPS_ENABLED and this game's slug.
                 # Only unrestricted campaigns qualify; _watch_channel verifies
                 # the actual channel/drop session and abandons stalled streams.
-                best = min(open_ids, key=lambda i: by_id[i].ends_at or dr.FAR_FUTURE)
                 log.warning("Twitch не вернул кампании канала %s; проверяю прогресс через Drops-каталог", channel.login)
-                return channel, by_id[best]
-            hits = available & open_ids
-            if hits:
-                best = min(hits, key=lambda i: by_id[i].ends_at or dr.FAR_FUTURE)
-                return channel, by_id[best]
+                return channel, open_campaigns[0]
+            for camp in open_campaigns:
+                if camp.id in available:
+                    return channel, camp
+            if available:
+                # На Winter Drops Twitch показывал только кампанию за подписки,
+                # хотя минуты обычной кампании в инвентаре росли. Пустой список
+                # по-прежнему означает, что дропсов на канале нет.
+                partial.append(channel)
 
     # Каталог показывает не всех: канал из списка кампании бывает мелким
     # и в выдачу не попадает. Тогда — и только тогда — спрашиваем поодиночке
+    allowed_probe = None
     for camp in campaigns:
         for login in camp.allowed_channels[:MAX_ALLOWED_PROBES]:
             if login.casefold() in skip:
                 continue
             stream = await stream_of(tw, login)
-            if stream is None:
+            if stream is None or stream.game_id != camp.game_id:
                 continue
             available = await channel_campaigns(tw, stream.channel)
             if available is not None and camp.id in available:
                 return stream.channel, camp
+            if available and allowed_probe is None:
+                allowed_probe = stream.channel, camp
 
-    if not open_ids:
+    # Сначала исчерпали точные совпадения. Для закрытой кампании пробовать
+    # можно только канал из её списка, проверенный выше по игре и логину.
+    if allowed_probe:
+        channel, camp = allowed_probe
+        return replace(channel, unconfirmed=True), camp
+    if partial:
+        channel = partial[0]
+        if prefer_session and len(partial) > 1:
+            # Если на аккаунте уже идёт просмотр, стараемся его продолжить.
+            # Сессия общая для всех каналов. Сама по себе она не доказывает,
+            # что минуты идут в нужную кампанию.
+            session = await current_progress(tw, channel.id)
+            if session:
+                channel = next((ch for ch in partial if ch.id == session[3]), channel)
+        return replace(channel, unconfirmed=True), open_campaigns[0]
+
+    if not open_campaigns:
         log.warning("Все кампании по «%s» ограничены каналами, никто не в эфире", game)
     else:
         log.warning(
@@ -318,7 +347,7 @@ async def _watch_channel(
     193 сессии без единой засчитанной минуты и 212 минут за двадцать часов.
     """
     stream = await stream_of(tw, channel.login)
-    if stream is None:
+    if stream is None or (channel.unconfirmed and stream.game_id != campaign.game_id):
         return OVER
     playback = Playback(tw, channel.login)
     log.info(
@@ -610,6 +639,7 @@ async def watch(
     stalled: dict[str, int] = {}
     # каналы, на которых счёт стоял: пробуем других, прежде чем возвращаться
     avoid: set[str] = set()
+    failed_probes = 0
     until = monotonic() + minutes * 60 if minutes else None
     slug = await game_slug(tw, game)
 
@@ -664,15 +694,15 @@ async def watch(
             for item in campaigns:
                 store.remember(item)
 
-        picked = await pick_channel(tw, slug, campaigns, avoid)
-        if picked is None and avoid:
+        picked = await pick_channel(tw, slug, campaigns, avoid, prefer_session=True)
+        if picked is None and avoid and not failed_probes:
             # Может быть, дело было не в канале: Twitch случается не считает
             # никому. Отказаться фармить вовсе — хуже, чем вернуться к тому,
             # у кого в прошлый раз не пошло.
             log.info("Все каналы по «%s» уже подводили — пробую снова с начала", game)
             avoid.clear()
             picked = await pick_channel(tw, slug, campaigns)
-        if store:
+        if store and (picked is None or not picked[0].unconfirmed):
             store.record_uptime(campaigns[0].game_id, picked is not None)
         if picked is None:
             # Раньше здесь спали пять минут и пробовали ту же игру снова. Это
@@ -683,23 +713,35 @@ async def watch(
             log.info("По «%s» сейчас нет подходящего канала", game)
             return NO_CHANNEL
 
+        channel, campaign = picked
         started = monotonic()
+        if channel.unconfirmed:
+            log.info(
+                "Twitch показал другие кампании на %s. Проверяю прогресс «%s»",
+                channel.login, campaign.name,
+            )
         outcome = await _watch_channel(
             tw, *picked, store=store, on_tick=on_tick, on_claim=on_claim, until=until,
             siblings=campaigns,
         )
+        if store and channel.unconfirmed:
+            store.record_uptime(campaign.game_id, outcome not in (STALE, OVER))
         if outcome == SLICE:
             return SLICE
+        if outcome == STALE or (channel.unconfirmed and outcome == OVER):
+            avoid.add(channel.login)
+        if channel.unconfirmed and outcome in (STALE, OVER):
+            failed_probes += 1
+            if failed_probes >= MAX_UNCONFIRMED:
+                log.info("Не удалось подтвердить прогресс по «%s», вернусь позже", game)
+                return NO_CHANNEL
+        elif outcome == CLAIMED:
+            failed_probes = 0
 
         # «Время досмотрено, а дроп не отдали» — это норма минуту-другую, пока
         # обновляется инвентарь Twitch. Но если повторяется, смотреть дальше
         # бессмысленно: счётчик просмотра растёт, забирать нечего. Так и было
         # с THE FINALS — восемь кругов подряд по 266/240 мин.
-        campaign = picked[1]
-        if outcome == STALE:
-            # Не «канал плохой», а «здесь не пошло». Круг спустя список
-            # обнулится, и мы вернёмся, если больше идти некуда
-            avoid.add(picked[0].login)
         if outcome == STALLED:
             stalled[campaign.id] = stalled.get(campaign.id, 0) + 1
             if stalled[campaign.id] >= STALL_LIMIT and store:
