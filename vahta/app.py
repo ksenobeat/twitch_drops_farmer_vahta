@@ -35,6 +35,7 @@ import uvicorn
 
 from . import autostart, mark, single
 from .i18n import L
+from .messages import Message, english
 from .paths import DATA_DIR
 from .window import MIN_HEIGHT, MIN_WIDTH, Frame, geometry, remember, to_front
 
@@ -164,7 +165,7 @@ class Tray:
                     self.icon_state = step
                     self.icon.icon = mark.tray(64, state[0], state[1])
             except Exception as exc:  # иконка не повод ронять фарм
-                log.debug("Иконку обновить не вышло: %s", exc)
+                log.debug("Could not update the tray icon: %s", english(exc))
             time.sleep(ICON_INTERVAL)
 
     def open_ui(self, *_) -> None:
@@ -201,12 +202,12 @@ class Tray:
                 self.icon.title = title
                 self.icon.update_menu()
             except Exception as exc:
-                log.debug("Меню трея обновить не вышло: %s", exc)
+                log.debug("Could not update the tray menu: %s", english(exc))
         if self.window is not None:
             try:
                 self.window.set_title(title)
             except Exception as exc:  # окно могли закрыть во время сохранения
-                log.debug("Заголовок окна обновить не вышло: %s", exc)
+                log.debug("Could not update the window title: %s", english(exc))
 
     def menu(self):
         import pystray
@@ -263,7 +264,7 @@ class Tray:
                 maximized=bool(self.frame and self.frame.is_maximized()),
             )
         except Exception as exc:  # окно уже уничтожают — геометрия не важнее выхода
-            log.debug("Геометрию снять не вышло: %s", exc)
+            log.debug("Could not read window geometry: %s", english(exc))
 
     def on_shown(self, *_) -> None:
         """Окно показано — только теперь есть форма, а значит и рамка.
@@ -352,7 +353,7 @@ class Tray:
             except Exception:
                 # WebView2 нет или не поднялся: не повод терять фарм —
                 # показываем интерфейс в браузере и живём одним треем
-                log.exception("Окно не открылось, показываю интерфейс в браузере")
+                log.exception("Could not open the app window. Opening the interface in a browser.")
                 self.window = self.frame = None
                 webbrowser.open(URL)
                 self.wanted.wait()  # дальше только выход из трея
@@ -388,7 +389,7 @@ def _name_in_taskbar() -> None:
     try:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
     except (AttributeError, OSError) as exc:
-        log.debug("Имя для панели задач не поставилось: %s", exc)
+        log.debug("Could not set the Windows taskbar app ID: %s", english(exc))
 
 
 def run() -> None:
@@ -418,27 +419,27 @@ def run() -> None:
     # Некого просить — значит уже никого нет, и это тоже успех.
     if QUIT_FLAG in sys.argv:
         if single.claim():
-            log.info("Просили выйти, но «Вахта» и не запущена")
+            log.info("Quit requested, but Vahta is not running")
             return
-        log.info("Просили выйти — передаю запущенному экземпляру")
+        log.info("Forwarding quit request to the running instance")
         if not single.farewell(URL):
-            log.warning("Запущенный экземпляр не вышел за отведённое время")
+            log.warning("Timed out waiting for the running instance to exit")
             raise SystemExit(1)
         return
 
     if not single.claim():
         # «Вахта» уже запущена: показываем её окно и тихо уходим
-        log.info("Экземпляр уже работает, открываю её окно")
+        log.info("Vahta is already running. Opening its window.")
         single.wake(URL)
         return
     if single.port_taken(HOST, PORT):
-        single.complain(L("app.port_busy", port=PORT))
+        single.complain(Message("app.port_busy", port=PORT))
         return
 
     try:
         Tray(autostarted=autostart.FLAG in sys.argv).run()
     except Exception:
-        log.exception("Приложение упало")
+        log.exception("Vahta crashed")
         raise
 
 

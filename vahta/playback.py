@@ -101,7 +101,7 @@ class Playback:
         except (httpx.HTTPError, TwitchError, TimeoutError):
             # Signed URLs contain playback credentials: never log exception text.
             self.url = None
-            log.warning("HLS недоступен для %s; повторю с новым плейлистом", self.login)
+            log.warning("HLS unavailable for %s. Retrying with a fresh playlist.", self.login)
             return False
 
     async def wait(self, seconds: float, broadcast: str) -> None:

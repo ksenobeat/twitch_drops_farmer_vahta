@@ -15,8 +15,7 @@ from typing import TYPE_CHECKING
 import httpx
 
 from . import constants as c
-from .i18n import L
-from .messages import Message
+from .messages import Message, english
 
 if TYPE_CHECKING:
     from .drops import Campaign
@@ -130,7 +129,7 @@ class Twitch:
     @property
     def http(self) -> httpx.AsyncClient:
         if self._client is None:
-            raise RuntimeError("Twitch используется вне 'async with'")
+            raise RuntimeError("Use Twitch inside an 'async with' block")
         return self._client
 
     # ---------- хранение токена ----------
@@ -198,11 +197,11 @@ class Twitch:
         if self.access_token and await self._validate():
             return
         if not self.access_token:
-            log.info("Сохранённого токена нет")
+            log.info("No saved Twitch token")
         else:
-            log.warning("Сохранённый токен недействителен")
+            log.warning("The saved Twitch token is invalid")
         if not interactive:
-            raise LoginRequired(L("api.login_needed"))
+            raise LoginRequired(Message("api.login_needed"))
         await self._device_login()
         await self.finish_login()
 
@@ -215,7 +214,7 @@ class Twitch:
         r.raise_for_status()
         data = r.json()
         if data.get("client_id") != self.client_id:
-            log.warning("Токен выдан другому клиенту, нужна повторная авторизация")
+            log.warning("Twitch issued this token to another client. Sign in again.")
             return False
         self.user_id = str(data["user_id"])
         self.login_name = data["login"]
@@ -282,17 +281,17 @@ class Twitch:
     async def _device_login(self) -> None:
         device = await self.begin_device_login()
         print()
-        print("  Открой:  ", device["verification_uri"])
-        print("  Код:     ", device["user_code"])
+        print("  Open: ", device["verification_uri"])
+        print("  Code: ", device["user_code"])
         print()
-        print("  Жду подтверждения...", flush=True)
+        print("  Waiting for confirmation...", flush=True)
 
         deadline = asyncio.get_running_loop().time() + device["expires_in"]
         while asyncio.get_running_loop().time() < deadline:
             await asyncio.sleep(device["interval"])
             if await self.poll_device_login(device):
                 return
-        raise TwitchError(L("api.code_expired"))
+        raise TwitchError(Message("api.code_expired"))
 
     # ---------- GQL ----------
 
@@ -308,18 +307,18 @@ class Twitch:
             except TemporaryTwitchError as exc:
                 if attempt == attempts - 1:
                     raise
-                log.debug("Повтор %s: %s", query["operationName"], exc)
+                log.debug("Retrying %s: %s", query["operationName"], english(exc))
             except httpx.TransportError as exc:
                 if attempt == attempts - 1:
-                    raise TwitchError(L("api.offline", error=exc)) from exc
+                    raise TwitchError(Message("api.offline", error=exc)) from exc
             await asyncio.sleep(delay)
             delay *= 2
-        raise TwitchError("недостижимо")  # pragma: no cover
+        raise TwitchError("No GraphQL request attempts left")  # pragma: no cover
 
     async def _gql_once(self, query: dict) -> dict:
         r = await self.http.post(c.GQL_URL, headers=self._headers(gql=True), json=query)
         if r.status_code == 401:
-            raise LoginRequired(L("api.rejected_token"))
+            raise LoginRequired(Message("api.rejected_token"))
         if r.status_code >= 500:
             raise TemporaryTwitchError(f"GQL {query['operationName']}: internal server error")
         r.raise_for_status()
@@ -336,5 +335,5 @@ class Twitch:
             error = TemporaryTwitchError if retryable else TwitchError
             raise error(f"GQL {query['operationName']}: {'; '.join(messages)}")
         if data.get("data") is None:
-            raise TwitchError(L("api.empty", operation=query["operationName"]))
+            raise TwitchError(Message("api.empty", operation=query["operationName"]))
         return data["data"]

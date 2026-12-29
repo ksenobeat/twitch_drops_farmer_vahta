@@ -40,6 +40,7 @@ import json
 import logging
 from pathlib import Path
 
+from .messages import english
 from .paths import DATA_DIR, resources
 
 log = logging.getLogger("vahta")
@@ -100,9 +101,9 @@ async def обновить(service) -> bool:
         return False
     if свежая <= (service.games_have or ""):
         return False
-    log.info("Качаю базу игр от %s", свежая)
+    log.info("Downloading game catalog dated %s", свежая)
     got = await fetch(service.games_url, service.games_sha256,
-                      DATA_DIR / ИМЯ, что="База игр")
+                      DATA_DIR / ИМЯ, что="Game catalog")
     if got is None:
         return False
     влить(service.store, got)
@@ -126,10 +127,10 @@ def влить(store, path: Path | None = None) -> int:
             for g in данные.get("games", [])
         ]
     except Exception as exc:
-        log.warning("База игр не прочиталась (%s): %s: %s",
-                    path.name, type(exc).__name__, exc)
+        log.warning("Could not read game catalog (%s): %s: %s",
+                    path.name, type(exc).__name__, english(exc))
         return 0
     added = store.add_games(строки)
-    log.info("База игр от %s: %d игр, новых %d",
+    log.info("Game catalog dated %s: %d games, %d new",
              данные.get("built", "?"), len(строки), added)
     return added

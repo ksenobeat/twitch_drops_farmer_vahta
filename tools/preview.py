@@ -374,14 +374,14 @@ class FakeTray:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Предпросмотр «Вахты» на выдуманных данных.")
-    parser.add_argument("--serve", action="store_true", help="без окна WebView")
-    parser.add_argument("--port", type=int, default=8477, help="0 — выбрать свободный порт")
-    parser.add_argument("--server-mode", action="store_true", help="верстка веб-панели")
-    parser.add_argument("--wizard", action="store_true", help="начать с мастера первого запуска")
+    parser = argparse.ArgumentParser(description="Preview Vahta with sample data.")
+    parser.add_argument("--serve", action="store_true", help="run without opening a WebView window")
+    parser.add_argument("--port", type=int, default=8477, help="set the port, or use 0 for any free port")
+    parser.add_argument("--server-mode", action="store_true", help="use the web panel layout")
+    parser.add_argument("--wizard", action="store_true", help="start with the first-run wizard")
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--lang", choices=list(i18n.LANGS), default="ru")
-    group.add_argument("--en", dest="lang", action="store_const", const="en")
+    group.add_argument("--lang", choices=list(i18n.LANGS), default="ru", help="select the preview language")
+    group.add_argument("--en", dest="lang", action="store_const", const="en", help="shortcut for --lang en")
     args = parser.parse_args()
     FAKE["/api/settings"]["server_mode"] = args.server_mode
     settings({"lang": args.lang, "onboarded": not args.wizard})

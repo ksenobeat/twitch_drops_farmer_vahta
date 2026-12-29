@@ -15,7 +15,7 @@ from time import monotonic
 from . import constants as c
 from . import drops as dr
 from .api import Twitch, TwitchError
-from .i18n import L
+from .messages import Message, english
 from .store import Store
 from .playback import Playback
 
@@ -91,7 +91,7 @@ async def game_slug(tw: Twitch, game: str) -> str:
     data = await tw.gql(c.slug_redirect(game))
     node = data.get("game")
     if not node:
-        raise LookupError(L("watcher.unknown_game", game=game))
+        raise LookupError(Message("watcher.unknown_game", game=game))
     return node["slug"]
 
 
@@ -132,7 +132,7 @@ async def channel_campaigns(tw: Twitch, channel: Channel) -> set[str] | None:
     data = await tw.gql(c.available_drops(channel.id))
     node = data.get("channel")
     if not isinstance(node, dict) or "viewerDropCampaigns" not in node:
-        raise TwitchError(L("watcher.check_failed"))
+        raise TwitchError(Message("watcher.check_failed"))
     campaigns = node["viewerDropCampaigns"]
     if campaigns is None:
         return None  # unavailable check, not an authoritative empty list
@@ -187,7 +187,7 @@ async def pick_channel(
                 # Directory is filtered by DROPS_ENABLED and this game's slug.
                 # Only unrestricted campaigns qualify; _watch_channel verifies
                 # the actual channel/drop session and abandons stalled streams.
-                log.warning("Twitch не вернул кампании канала %s; проверяю прогресс через Drops-каталог", channel.login)
+                log.warning("Twitch did not list campaigns for %s. Checking the Drops catalog.", channel.login)
                 return channel, open_campaigns[0]
             for camp in open_campaigns:
                 if camp.id in available:
@@ -231,10 +231,10 @@ async def pick_channel(
         return replace(channel, unconfirmed=True), open_campaigns[0]
 
     if not open_campaigns:
-        log.warning("Все кампании по «%s» ограничены каналами, никто не в эфире", game)
+        log.warning("All campaigns for %s restrict viewing to channels that are currently offline", game)
     else:
         log.warning(
-            "Живые каналы по «%s» есть, но ни на одном не идёт нужная кампания", game
+            "No live channel for %s is running the requested campaign", game
         )
     return None
 
@@ -352,7 +352,7 @@ async def _watch_channel(
         return OVER
     playback = Playback(tw, channel.login)
     log.info(
-        "Смотрю %s (%d зрителей) — %s",
+        "Watching %s (%d viewers) — %s",
         channel.display_name,
         channel.viewers,
         campaign.name,
@@ -373,7 +373,7 @@ async def _watch_channel(
         по_инв = await inventory_progress(tw, campaign)
         инвентарь_был = по_инв[1] if по_инв else 0
     except TwitchError as exc:
-        log.warning("Инвентарь не прочитан: %s", exc)
+        log.warning("Could not read inventory: %s", english(exc))
     наши_вехи = {d.id for d in campaign.drops}
     соседи = {
         d.id: item
@@ -384,7 +384,7 @@ async def _watch_channel(
 
     while True:
         if not await playback.tick(stream.broadcast_id):
-            log.warning("HLS-просмотр не подтверждён, меняю канал")
+            log.warning("HLS playback could not be confirmed. Switching channels.")
             return OVER
 
         progress = await current_progress(tw, channel.id)
@@ -403,7 +403,7 @@ async def _watch_channel(
                 соседи.pop(d.id, None)
             наши_вехи = {d.id for d in campaign.drops}
             log.info(
-                "Twitch ведёт сессию по соседней кампании «%s» (%s) — продолжаю с ней",
+                "Twitch is tracking another campaign for this game. Continuing with %s (%s).",
                 campaign.name, campaign.id,
             )
         # Веха не наша и не соседки, а канал наш. Это либо правда чужая
@@ -418,7 +418,7 @@ async def _watch_channel(
                 except TwitchError as exc:
                     # не прочитали — не повод ни оставаться, ни уходить раньше
                     # срока: круг просто считается чужим
-                    log.warning("Инвентарь не прочитан: %s", exc)
+                    log.warning("Could not read inventory: %s", english(exc))
                 else:
                     if инвентарь_был is None:
                         # кампании ещё нет в инвентаре — значит, минут в ней ноль
@@ -426,9 +426,9 @@ async def _watch_channel(
                     elif по_инв is not None and (по_инвентарю or по_инв[1] > инвентарь_был):
                         if not по_инвентарю:
                             log.info(
-                                "В сессии неизвестная веха %s, но минуты «%s» в "
-                                "инвентаре растут (%d → %d) — остаюсь, прогресс "
-                                "читаю по инвентарю",
+                                "Unknown drop %s in the session, but inventory watch time for %s "
+                                "increased from %d to %d min. Staying on this channel and tracking "
+                                "progress through the inventory.",
                                 progress[0], campaign.name, инвентарь_был, по_инв[1],
                             )
                             по_инвентарю = True
@@ -455,21 +455,21 @@ async def _watch_channel(
             if adopt >= ADOPT_LIMIT:
                 if progress is None:
                     log.warning(
-                        "Twitch не открыл дроп-сессию за %d мин — меняю канал (%s). "
-                        "Так бывает, когда аккаунт смотрит Twitch где-то ещё или "
-                        "когда кампания на канале только что кончилась",
+                        "No Drops session after %d min. Switching away from %s. This account may be "
+                        "watching Twitch elsewhere, or the campaign may have just ended on this "
+                        "channel.",
                         adopt, channel.display_name,
                     )
                 elif not свой_канал:
                     log.warning(
-                        "Засчитывают не нам: дроп-сессия на другом канале уже %d мин, "
-                        "а смотрим мы %s — меняю канал",
+                        "Twitch has credited another channel for %d min while watching %s. "
+                        "Switching channels.",
                         adopt, channel.display_name,
                     )
                 else:
                     log.warning(
-                        "Засчитывают не в ту кампанию: на %s уже %d мин идёт чужая "
-                        "веха %s, а не «%s» — меняю канал",
+                        "After watching %s for %d min, Twitch is tracking drop %s outside campaign "
+                        "%s. Switching channels.",
                         channel.display_name, adopt, progress[0], campaign.name,
                     )
                 return STALE
@@ -488,7 +488,7 @@ async def _watch_channel(
                 stale += 1
             else:
                 stale = 0
-                log.info("Прогресс: %d/%d мин — %s", current, required, campaign.name)
+                log.info("Progress: %d/%d min — %s", current, required, campaign.name)
             seen = current
             if on_tick:
                 on_tick(campaign, channel, current, required)
@@ -513,8 +513,8 @@ async def _watch_channel(
                 # известно, что эфир идёт, игра та же и номер тот же, а сессия
                 # дропа — наша. Значит остаётся единственная причина
                 log.warning(
-                    "Счёт стоит на %d/%d мин уже %d мин: стрим идёт, а Twitch "
-                    "не засчитывает — меняю канал (%s)",
+                    "Progress stalled at %d/%d min for %d min while the stream was live. Switching "
+                    "away from %s.",
                     current, required, stale, channel.display_name,
                 )
                 return STALE
@@ -533,11 +533,11 @@ async def _watch_channel(
         # в минуту рядом с обходом каталога, который делает их сотни.
         fresh = await stream_of(tw, channel.login)
         if fresh is None:
-            log.info("%s ушёл из эфира — меняю канал", channel.display_name)
+            log.info("%s went offline. Switching channels.", channel.display_name)
             return OVER
         if fresh.game_id != stream.game_id:
             log.info(
-                "%s сменил игру на «%s» — меняю канал",
+                "%s switched to %s. Switching channels.",
                 channel.display_name,
                 fresh.game or "?",
             )
@@ -547,7 +547,7 @@ async def _watch_channel(
             # же, просто пинги с прежним номером больше не считаются. Раньше
             # это выглядело как вставший счётчик, и хороший канал терялся
             log.info(
-                "%s перезапустил эфир — продолжаю с новым номером",
+                "%s restarted the stream. Continuing with the new broadcast ID.",
                 channel.display_name,
             )
         stream = fresh
@@ -584,9 +584,9 @@ async def _milestone(
         # сообщений в час. Говорим только о том, чего в базе ещё не было
         fresh = store.record_claim(camp, drop) if store else True
         if not fresh:
-            log.debug("Уже забран раньше: %s (%s)", drop.name, camp.game)
+            log.debug("Already claimed: %s (%s)", drop.name, camp.game)
             continue
-        log.info("Забрал: %s (%s)", drop.name, camp.game)
+        log.info("Claimed: %s (%s)", drop.name, camp.game)
         if on_claim:
             on_claim(camp, drop)
     if not taken:
@@ -601,12 +601,12 @@ async def _milestone(
             # Молчать о таком дропе нельзя: для человека он ничем
             # не отличается от забранного, кроме того, что мы его
             # не забирали, — а часы на него ушли наши
-            log.info("«%s»: дроп пришёл сам, без клейма", done.name)
+            log.info("Twitch granted %s automatically", done.name)
             fresh = store.record_claim(campaign, done) if store else True
             if on_claim and fresh:
                 on_claim(campaign, done)
             return CLAIMED
-        log.warning("Дроп готов, но Twitch пока не отдаёт его — заберу позже")
+        log.warning("The drop is ready but Twitch has not granted it yet. Retrying later.")
         return STALLED
     return CLAIMED
 
@@ -649,7 +649,7 @@ async def watch(
             item for item in await dr.find_campaigns(tw, game, store=store) if item.remaining_minutes > 0
         ]
         if not found:
-            log.info("По «%s» фармить нечего", game)
+            log.info("Nothing to farm for %s", game)
             return NOTHING
 
         # Кампанию без привязанного игрового аккаунта по умолчанию не берём:
@@ -670,25 +670,24 @@ async def watch(
                 continue
             announced.add(item.id)
             if item.account_linked or unlinked:
-                link = "" if item.account_linked else " (без привязки, как и просили)"
+                link = "" if item.account_linked else " (unlinked campaigns enabled)"
                 log.info(
-                    "Кампания: %s — осталось %d мин%s", item, item.remaining_minutes, link
+                    "Campaign: %s — %d min remaining%s", item, item.remaining_minutes, link
                 )
             else:
                 log.warning(
-                    "Пропускаю «%s»: игровой аккаунт не привязан. Предмет выдаётся "
-                    "только привязавшимся, а идёт ли без привязки прогресс — "
-                    "не проверено; включить такие кампании можно в настройках. "
-                    "Привязать: %s",
+                    "Skipping %s. The game account must be linked to receive the reward. Progress "
+                    "without linking is unconfirmed. Enable unlinked campaigns in Settings or link "
+                    "your account at %s",
                     item.name,
                     item.account_link_url or "https://www.twitch.tv/drops/campaigns",
                 )
 
         if not campaigns:
             if any(item.id in held for item in found):
-                log.info("По «%s» всё отложено — вернусь, когда выйдет срок", game)
+                log.info("All campaigns for %s are on hold. Retrying when the hold expires.", game)
             else:
-                log.error("Все кампании по «%s» требуют привязки игрового аккаунта", game)
+                log.error("All campaigns for %s require a linked game account", game)
             return NOTHING
 
         if store:
@@ -700,7 +699,7 @@ async def watch(
             # Может быть, дело было не в канале: Twitch случается не считает
             # никому. Отказаться фармить вовсе — хуже, чем вернуться к тому,
             # у кого в прошлый раз не пошло.
-            log.info("Все каналы по «%s» уже подводили — пробую снова с начала", game)
+            log.info("All channels for %s have failed. Retrying from the start.", game)
             avoid.clear()
             picked = await pick_channel(tw, slug, campaigns)
         if store and (picked is None or not picked[0].unconfirmed):
@@ -711,14 +710,14 @@ async def watch(
             # не стримил с дропсами, THE FINALS с живыми каналами ждала своей
             # очереди. Уходим сразу — окно отдаст автопилот следующей задаче,
             # а к этой вернётся, когда канал появится.
-            log.info("По «%s» сейчас нет подходящего канала", game)
+            log.info("No suitable channel for %s is live", game)
             return NO_CHANNEL
 
         channel, campaign = picked
         started = monotonic()
         if channel.unconfirmed:
             log.info(
-                "Twitch показал другие кампании на %s. Проверяю прогресс «%s»",
+                "Twitch listed other campaigns on %s. Checking progress for %s.",
                 channel.login, campaign.name,
             )
         outcome = await _watch_channel(
@@ -734,7 +733,7 @@ async def watch(
         if channel.unconfirmed and outcome in (STALE, OVER):
             failed_probes += 1
             if failed_probes >= MAX_UNCONFIRMED:
-                log.info("Не удалось подтвердить прогресс по «%s», вернусь позже", game)
+                log.info("Could not confirm progress for %s. Retrying later.", game)
                 return NO_CHANNEL
         elif outcome == CLAIMED:
             failed_probes = 0
@@ -756,13 +755,13 @@ async def watch(
                 # в сессии была вообще от другой игры. Совет чинить исправное
                 # уводит от настоящей причины, а не помогает
                 log.error(
-                    "«%s»: время досмотрено, но Twitch дроп не отдаёт (%d раза подряд). "
-                    "Откладываю до %s, окно отдам другой кампании.%s",
+                    "%s has enough watch time, but Twitch has not granted the drop after %d "
+                    "consecutive attempts. On hold until %s. Switching campaigns.%s",
                     campaign.name,
                     stalled[campaign.id],
                     until,
                     "" if campaign.account_linked else
-                    " Стоит проверить привязку игрового аккаунта на сайте издателя",
+                    " Check the game account link on the publisher's website.",
                 )
                 return NOTHING
         else:

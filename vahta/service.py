@@ -37,7 +37,7 @@ from . import telegram
 from . import update as upd
 from . import watcher as w
 from .i18n import L
-from .messages import Message, localized, short_datetime
+from .messages import Message, english, localized, short_datetime
 from .api import LoginRequired, Twitch, TwitchError
 from .paths import DATA_DIR, DB_PATH
 from .settings import Settings
@@ -222,7 +222,7 @@ class Service:
         self._thread = threading.Thread(target=self._run, name="vahta-service", daemon=True)
         self._thread.start()
         if not self._ready.wait(BOOT_TIMEOUT):
-            raise RuntimeError("служба не поднялась за отведённое время")
+            raise RuntimeError("Service startup timed out")
         if self._boot_error:
             raise self._boot_error
 
@@ -270,7 +270,7 @@ class Service:
         self.tg_config = telegram.Config(DATA_DIR / "telegram.json")
         self.live = Live(note=Message("service.checking_login"))
         self.jobs.append(asyncio.create_task(self._begin()))
-        log.info("Служба поднята")
+        log.info("Service started")
 
     async def _begin(self) -> None:
         """Всё, что требует сети. Крутится уже после того, как служба поднялась."""
@@ -278,18 +278,18 @@ class Service:
             await self.tw.ensure_login(interactive=False)
         except LoginRequired:
             # служба должна работать и без токена — вход делается в интерфейсе
-            log.info("Twitch: входа нет, жду авторизации через интерфейс")
+            log.info("Twitch: waiting for sign-in through the app")
             self.live = Live(note=Message("service.login_needed"))
         except Exception as exc:
             # нет сети, Twitch лёг, DPI — не повод не запускаться. Автопилот
             # повторит сам, а в интерфейсе будет видно, что происходит.
-            log.warning("Twitch недоступен при старте: %s: %s", type(exc).__name__, exc)
+            log.warning("Twitch unavailable at startup: %s: %s", type(exc).__name__, english(exc))
             self.live = Live(note=Message("service.offline"))
 
         if self.tg_config and self.tg_config.token:
             await self.start_bot()
         else:
-            log.info("Telegram не настроен — токен можно вставить на вкладке «Настройки»")
+            log.info("Telegram is not configured. Add a bot token in Settings to enable it.")
 
         self.jobs.append(asyncio.create_task(autopilot(self)))
         # качает обновление заранее, ставит его не сама: момент выбирает
@@ -310,7 +310,7 @@ class Service:
             self.store.close()
         if self.tw:
             await self.tw.__aexit__(None, None, None)
-        log.info("Служба остановлена")
+        log.info("Service stopped")
 
     # --- мост из чужих потоков ----------------------------------------------
 
@@ -321,7 +321,7 @@ class Service:
         функцией, и корутиной — awaitable дожидается здесь же.
         """
         if not self.loop:
-            raise RuntimeError("служба не запущена")
+            raise RuntimeError("Service is not running")
 
         async def run():
             result = fn(self)
@@ -447,7 +447,8 @@ class Service:
         try:
             await coro_factory(self.bot)
         except Exception as exc:
-            log.warning("Telegram не принял сообщение: %s", exc)
+            # Telegram request URLs contain the bot token.
+            log.warning("Telegram: message delivery failed (%s)", type(exc).__name__)
 
     def push(self, title: str, text: str) -> bool:
         """Показать уведомление Windows. Не вышло — и ладно.
@@ -471,7 +472,7 @@ class Service:
             self.notifier(title[:TITLE_LIMIT], text[:TEXT_LIMIT])
             return True
         except Exception as exc:
-            log.warning("Уведомление не показалось: %s: %s", type(exc).__name__, exc)
+            log.warning("Could not display notification: %s: %s", type(exc).__name__, english(exc))
             return False
 
 
@@ -490,12 +491,12 @@ async def replan(app: Service, on_game=None) -> planner.Plan:
             if not drop.claimable:
                 continue
             if not await dr.claim(app.tw, drop):
-                raise TwitchError(L("service.claim_unconfirmed"))
+                raise TwitchError(Message("service.claim_unconfirmed"))
             # Persist each success immediately: a later claim or refresh can
             # fail, and already collected rewards must survive that failure.
             app.store.record_claim(campaign, drop)
             app.store.remember_progress(campaign)
-            log.info("Забрал из инвентаря: %s (%s)", drop.name, campaign.game)
+            log.info("Claimed drop from inventory: %s (%s)", drop.name, campaign.game)
             collected = True
     if collected:
         inv = await dr.inventory(app.tw)
@@ -774,7 +775,7 @@ async def autopilot(app: Service) -> None:
         except asyncio.CancelledError:
             if app.stopping:
                 raise
-            log.info("Фарм прерван (пауза или смена плана)")
+            log.info("Farming interrupted by a pause or schedule change")
         except LoginRequired as exc:
             # 14.12.2026 в 10:13 Twitch один раз ответил на живой токен
             # `currentUser: null`, и в Telegram ушло «войди в Twitch заново»,
@@ -784,11 +785,11 @@ async def autopilot(app: Service) -> None:
             alive = await app.tw.token_alive() if app.tw else False
             if alive is not False and login_doubts < LOGIN_DOUBT_LIMIT:
                 login_doubts += 1
-                log.warning("Twitch не узнал аккаунт (%s), а токен %s — повторю через минуту",
-                            exc, "действует" if alive else "проверить не удалось")
+                log.warning("Twitch did not recognize the account (%s). Token %s. Retrying in one minute.",
+                            english(exc), "is valid" if alive else "could not be verified")
                 await asyncio.sleep(60)
                 continue
-            log.warning("Twitch: нужен вход заново (%s)", exc)
+            log.warning("Twitch: sign in again (%s)", english(exc))
             # цикл крутится каждые 15 секунд, а сказать надо один раз —
             # признак того, что уже сказали, и есть текущая пометка
             login_note = Message("service.login_needed")
@@ -802,7 +803,7 @@ async def autopilot(app: Service) -> None:
             await error_alert.notify(app.bot, login_note)
             await asyncio.sleep(15)
         except Exception as exc:
-            log.error("Автопилот споткнулся: %s: %s", type(exc).__name__, exc)
+            log.error("Farming failed: %s: %s", type(exc).__name__, english(exc))
             note = _note(exc)
             # Сказать вслух — но один раз, а не каждые две минуты. 8 августа
             # 2026 фарм простоял четыре часа с надписью «ошибка: [Errno 11004]
@@ -836,13 +837,13 @@ async def await_login(app: Service, device: dict) -> None:
                     return
                 await app.tw.finish_login()
                 app.pending_login = None
-                log.info("Twitch: вошёл как %s", app.tw.login_name)
+                log.info("Twitch: signed in as %s", app.tw.login_name)
                 return
         app.login_error = Message("service.code_expired")
     except Exception as exc:
         if app.pending_login is device:
             app.login_error = login_failure(exc)
-        log.error("Вход в Twitch не удался: %s", exc)
+        log.error("Twitch sign-in failed: %s", english(exc))
     finally:
         if app.pending_login is device:
             app.pending_login = None

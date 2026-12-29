@@ -56,7 +56,7 @@ winget install JRSoftware.InnoSetup
 Инсталлер выкладывается в релиз на GitHub с тегом `v<версия>`:
 
 ```bash
-gh release create v0.6.0 dist/Vahta-Setup-0.6.0.exe --title "Вахта 0.6.0" --notes "…"
+gh release create v0.6.1 dist/Vahta-Setup-0.6.1.exe --title "Vahta 0.6.1" --notes "…"
 ```
 
 Хэш считать руками не нужно: GitHub сам считает SHA-256 каждого файла релиза,

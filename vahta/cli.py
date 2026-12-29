@@ -1,4 +1,4 @@
-"""CLI ядра. Задача этого этапа — убедиться, что прогресс реально капает."""
+"""English command-line interface for Vahta."""
 
 from __future__ import annotations
 
@@ -6,12 +6,13 @@ import argparse
 import asyncio
 import logging
 import sys
-from datetime import timedelta
-from pathlib import Path
+from datetime import datetime, timedelta
 
 from .api import LoginRequired, Twitch, TwitchError
+from .messages import english
 from .store import Store
 from . import drops as dr
+from . import i18n
 from . import planner
 from . import scanner
 from . import watcher as w
@@ -20,7 +21,7 @@ from .paths import DATA_DIR, DB_PATH
 
 
 def setup_logging(verbose: bool) -> None:
-    # на русской Windows консоль по умолчанию не utf-8
+    # Preserve Unicode game, reward and account names on Windows.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -37,10 +38,10 @@ async def cmd_login(args) -> None:
     async with Twitch(DATA_DIR) as tw:
         if args.forget:
             tw.forget()
-            print("Токен удалён")
+            print("Saved Twitch token removed.")
             return
         await tw.ensure_login()
-        print(f"Вошёл как {tw.login_name} (id {tw.user_id})")
+        print(f"Signed in as {tw.login_name} (ID {tw.user_id})")
 
 
 async def cmd_campaigns(args) -> None:
@@ -49,12 +50,12 @@ async def cmd_campaigns(args) -> None:
         campaigns = [item for item in await dr.list_campaigns(tw) if item.active]
         campaigns.sort(key=lambda x: (x.game, x.ends_at or dr.now()))
         if not campaigns:
-            print("Активных кампаний нет")
+            print("No active campaigns.")
             return
         for item in campaigns:
-            link = "" if item.account_linked else "   [аккаунт не привязан]"
+            link = "" if item.account_linked else "   [game account not linked]"
             print(f"{item}{link}")
-        print(f"\nВсего: {len(campaigns)}")
+        print(f"\nTotal: {len(campaigns)}")
 
 
 async def cmd_inventory(args) -> None:
@@ -66,15 +67,13 @@ async def cmd_inventory(args) -> None:
             for drop in item.drops:
                 print(f"    {drop}")
         if not inv.campaigns:
-            print("Кампаний в процессе нет")
-        # Награды — вторая ветка инвентаря, и в ней всё, что аккаунт когда-либо
-        # получил: по кампаниям видно только то, что идёт прямо сейчас
-        print(f"\nНаград за всё время: {len(inv.rewards)}")
+            print("No campaigns in progress.")
+        print(f"\nAll-time rewards: {len(inv.rewards)}")
         if args.rewards:
             for item in sorted(
                 inv.rewards, key=lambda r: r.awarded_at or dr.LONG_AGO, reverse=True
             ):
-                when = item.awarded_at.astimezone().strftime("%d.%m.%Y") if item.awarded_at else "?"
+                when = item.awarded_at.astimezone().date().isoformat() if item.awarded_at else "?"
                 count = f" ×{item.count}" if item.count > 1 else ""
                 print(f"  {when}  {item.name}{count}")
 
@@ -87,21 +86,22 @@ async def cmd_claim(args) -> None:
             for campaign, drop in taken:
                 store.record_claim(campaign, drop)
                 print(f"  {drop.name} — {campaign.game}")
-        print(f"Забрано дропов: {len(taken)}")
+        print(f"Drops claimed: {len(taken)}")
 
 
 def _hours(minutes: int) -> str:
-    return f"{minutes // 60} ч" if minutes >= 60 else f"{minutes} мин"
+    hours, rest = divmod(minutes, 60)
+    if not hours:
+        return f"{rest} min"
+    return f"{hours} h {rest} min" if rest else f"{hours} h"
 
 
-def _plural(n: int, one: str, few: str, many: str) -> str:
-    if n % 100 in (11, 12, 13, 14):
-        return many
-    return {1: one, 2: few, 3: few, 4: few}.get(n % 10, many)
+def _count(n: int, noun: str) -> str:
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
 
 
 async def cmd_history(args) -> None:
-    """Что уже отфармлено, с группировкой по игре."""
+    """Show claimed drops by game."""
     with Store(DB_PATH) as store:
         if args.game:
             rows = [
@@ -110,86 +110,83 @@ async def cmd_history(args) -> None:
                 if args.game.casefold() in row["game_name"].casefold()
             ]
             if not rows:
-                print(f"По «{args.game}» пока ничего не забрано")
+                print(f'No drops claimed for "{args.game}" yet.')
                 return
             for row in rows:
-                when = row["claimed_at"][:16].replace("T", " ")
+                when = _when(datetime.fromisoformat(row["claimed_at"]))
                 print(f"  {when}  {row['drop_name']}  ({row['campaign_name']})")
-            print(f"\nВсего: {len(rows)}")
+            print(f"\nTotal: {len(rows)}")
             return
 
         totals = store.totals()
         games = store.games()
         if not games:
-            print("История пуста — запусти 'watch', и она начнёт копиться")
+            print("No history yet. Run 'watch' to start recording drops.")
             return
 
         for row in games:
-            drops = _plural(row["drops"], "дроп", "дропа", "дропов")
-            camps = _plural(row["campaigns"], "кампания", "кампании", "кампаний")
+            drops = _count(row["drops"], "drop")
+            campaigns = _count(row["campaigns"], "campaign")
             print(
-                f"  {row['name']:<30} {row['drops']:>4} {drops:<7} "
-                f"{_hours(row['minutes']):>8}   {row['campaigns']} {camps}"
+                f"  {row['name']:<30} {drops:<12} "
+                f"{_hours(row['minutes']):>12}   {campaigns}"
             )
         print(
-            f"\nВсего: {totals['drops']} "
-            f"{_plural(totals['drops'], 'дроп', 'дропа', 'дропов')}, "
-            f"{_hours(totals['minutes'])} по {totals['games']} "
-            f"{_plural(totals['games'], 'игре', 'играм', 'играм')}. "
-            f"За неделю: {_hours(totals['minutes_week'])}"
+            f"\nTotal: {_count(totals['drops'], 'drop')}, "
+            f"{_hours(totals['minutes'])} across {_count(totals['games'], 'game')}. "
+            f"Last 7 days: {_hours(totals['minutes_week'])}"
         )
 
 
 async def cmd_uptime(args) -> None:
-    """Насколько часто по игре вообще есть канал с дропсами."""
+    """Show how often drops-enabled channels are live."""
     with Store(DB_PATH) as store:
         for row in store.games():
             share = store.availability(row["id"], args.days)
-            value = "нет данных" if share < 0 else f"{share * 100:.0f}% времени"
+            value = "no data" if share < 0 else f"{share:.0%} of the time"
             print(f"  {row['name']:<32} {value}")
 
 
 async def cmd_channels(args) -> None:
-    """Кто в эфире и какую из кампаний игры он крутит."""
+    """List live channels and the campaigns they carry."""
     async with Twitch(DATA_DIR) as tw:
         await tw.ensure_login(interactive=False)
         slug = await w.game_slug(tw, args.game)
         campaigns = await dr.find_campaigns(tw, args.game)
         if not campaigns:
-            print(f"Активных кампаний по «{args.game}» нет")
+            print(f'No active campaigns for "{args.game}".')
             return
 
         names = {item.id: item.name for item in campaigns}
-        print(f"Кампаний по «{args.game}»: {len(campaigns)}")
+        print(f'Active campaigns for "{args.game}": {len(campaigns)}')
         for item in campaigns:
-            ends = item.ends_at.strftime("%d.%m %H:%M") if item.ends_at else "?"
             limit = (
-                f", только {len(item.allowed_channels)} каналов"
+                f", limited to {_count(len(item.allowed_channels), 'channel')}"
                 if item.allowed_channels
                 else ""
             )
-            print(f"    {item.name} — до {ends}, осталось {item.remaining_minutes} мин{limit}")
+            print(f"    {item.name} — ends {_when(item.ends_at)}, {item.remaining_minutes} min left{limit}")
 
-        print("\nВ эфире:")
+        print("\nLive channels:")
         for channel in await w.live_channels(tw, slug, args.limit):
             live = await w.channel_campaigns(tw, channel)
-            mine = [names[i] for i in live if i in names]
-            print(
-                f"    {channel.display_name:<26} {channel.viewers:>7}  "
-                f"{', '.join(mine) or '—'}"
-            )
+            if live is None:
+                status = "Campaign data unavailable"
+            else:
+                status = ", ".join(sorted(names[i] for i in live if i in names)) or "—"
+            print(f"    {channel.display_name:<26} {channel.viewers:>7}  {status}")
 
 
 async def cmd_watchlist(args) -> None:
-    """Игры, за которыми следим. Порядок = приоритет при конфликте."""
+    """Show games in priority order."""
     with Store(DB_PATH) as store:
         rows = store.watchlist()
         if not rows:
-            print("Вотчлист пуст. Добавить: vahta watchlist-add \"Rust\"")
+            print('Your watchlist is empty. Try python -m vahta.cli watchlist-add "Rust".')
             return
         for row in rows:
             share = store.availability(row["game_id"], args.days)
-            uptime = "—" if share < 0 else f"эфир {share * 100:.0f}%"
+            uptime = "—" if share < 0 else f"live {share:.0%}"
             print(f"  {row['priority']:>2}. {row['game_name']:<30} {uptime}")
 
 
@@ -197,37 +194,37 @@ async def cmd_watchlist_add(args) -> None:
     async with Twitch(DATA_DIR) as tw:
         game_id, name, slug = await scanner.resolve_game(tw, args.game)
         if not game_id:
-            print(f"Twitch не знает игру «{args.game}»", file=sys.stderr)
+            print(f'Twitch could not find a game called "{args.game}".', file=sys.stderr)
             return
         with Store(DB_PATH) as store:
             if store.watch_add(game_id, name, slug):
-                print(f"Добавил: {name}")
+                print(f"Added to watchlist: {name}")
             else:
-                print(f"{name} уже в вотчлисте")
+                print(f"{name} is already on your watchlist.")
 
 
 async def cmd_watchlist_rm(args) -> None:
     with Store(DB_PATH) as store:
         row = store.watch_find(args.game)
         if row is None:
-            print(f"«{args.game}» в вотчлисте нет", file=sys.stderr)
+            print(f'"{args.game}" is not on your watchlist.', file=sys.stderr)
             return
         store.watch_remove(row["game_id"])
-        print(f"Убрал: {row['game_name']}")
+        print(f"Removed from watchlist: {row['game_name']}")
 
 
 async def cmd_watchlist_move(args) -> None:
     with Store(DB_PATH) as store:
         row = store.watch_find(args.game)
         if row is None:
-            print(f"«{args.game}» в вотчлисте нет", file=sys.stderr)
+            print(f'"{args.game}" is not on your watchlist.', file=sys.stderr)
             return
         store.watch_move(row["game_id"], args.position)
-        print(f"{row['game_name']} теперь на месте {args.position}")
+        print(f"Moved {row['game_name']} to position {args.position}.")
 
 
 async def cmd_scan(args) -> None:
-    """Обойти вотчлист: найти кампании и замерить доступность эфира."""
+    """Find campaigns and sample stream availability for the watchlist."""
     async with Twitch(DATA_DIR) as tw:
         await tw.ensure_login(interactive=False)
         with Store(DB_PATH) as store:
@@ -237,102 +234,108 @@ async def cmd_scan(args) -> None:
 
             statuses = await scanner.scan(tw, store)
             if not statuses:
-                print("Вотчлист пуст")
+                print("Your watchlist is empty.")
                 return
             for item in statuses:
                 if not item.campaigns:
-                    print(f"  {item.name:<30} кампаний нет")
+                    print(f"  {item.name:<30} no campaigns")
                     continue
-                mark = "в эфире" if item.available else "нет эфира"
+                mark = "live" if item.available else "offline"
                 blocked = len(item.campaigns) - len(item.farmable)
-                note = f", {blocked} без привязки" if blocked else ""
+                note = f", {blocked} unlinked" if blocked else ""
                 print(
-                    f"  {item.name:<30} {len(item.campaigns)} "
-                    f"{_plural(len(item.campaigns), 'кампания', 'кампании', 'кампаний')}"
-                    f"{note}, {item.remaining_minutes} мин — {mark}"
+                    f"  {item.name:<30} {_count(len(item.campaigns), 'campaign')}"
+                    f"{note}, {item.remaining_minutes} min left — {mark}"
                 )
                 for fresh in item.fresh:
-                    ends = fresh.ends_at.strftime("%d.%m %H:%M") if fresh.ends_at else "?"
-                    print(f"       новая: {fresh.name} (до {ends})")
+                    print(f"       New: {fresh.name} (ends {_when(fresh.ends_at)})")
 
 
-def _when(moment) -> str:
-    return moment.astimezone().strftime("%d.%m %H:%M")
+def _when(moment: datetime | None) -> str:
+    return moment.astimezone().strftime("%Y-%m-%d %H:%M") if moment else "?"
 
 
 async def cmd_plan(args) -> None:
-    """Построить расписание фарма и показать, что не помещается."""
+    """Plan watch time and explain deadline conflicts."""
     async with Twitch(DATA_DIR) as tw:
         await tw.ensure_login(interactive=False)
         with Store(DB_PATH) as store:
             statuses = await scanner.scan(tw, store)
             if not statuses:
-                print("Вотчлист пуст")
+                print("Your watchlist is empty.")
                 return
             tasks = planner.make_tasks(statuses, store)
             plan = planner.build(tasks, timedelta(days=args.days))
 
         if not plan.tasks:
-            print("Фармить нечего: активных кампаний по вотчлисту нет")
+            print("No active campaigns to farm on your watchlist.")
             return
 
-        print(f"План на {args.days} дней, с {_when(plan.starts_at)}\n")
-        # Отрезки пересекаются: пока по одной игре нет эфира, идёт другая.
-        # Поэтому в строке и минуты эфира, и доля календаря, которая на них уйдёт
+        print(f"Plan for {_count(args.days, 'day')} starting {_when(plan.starts_at)}\n")
+        # Overlapping blocks share a time slot when channels go offline.
         for block in plan.blocks:
             print(
                 f"  {_when(block.start)} – {_when(block.end)}  "
                 f"{block.task.game:<20} {block.task.campaign[:34]:<34} "
-                f"{round(block.minutes):>5} мин эфира ({block.share:.0%} календаря)"
+                f"{round(block.minutes):>5} min of watch time ({block.share:.0%} of this slot)"
             )
 
-        idle = sum(t.minutes for t in plan.tasks)
-        print(f"\n  Всего работы: {idle} мин эфира по {len(plan.tasks)} "
-              f"{_plural(len(plan.tasks), 'кампании', 'кампаниям', 'кампаниям')}")
+        total = sum(t.minutes for t in plan.tasks)
+        print(f"\n  Total watch time: {total} min across {_count(len(plan.tasks), 'campaign')}")
 
         if plan.feasible:
-            print("  Всё помещается в дедлайны")
+            print("  All campaigns fit before their deadlines.")
         else:
-            print(f"\n  Не помещается ({len(plan.shortfalls)}):")
+            print(f"\n  Deadline conflicts: {len(plan.shortfalls)}")
             for gap in plan.shortfalls:
                 print(
                     f"    {gap.task.game} — {gap.task.campaign}: "
-                    f"не хватает {round(gap.missing_minutes)} мин эфира "
-                    f"до {_when(gap.task.deadline)}"
+                    f"short by {round(gap.missing_minutes)} min of watch time "
+                    f"before {_when(gap.task.deadline)}"
                 )
-                for what, cost in planner.resolutions(gap, plan):
-                    print(f"        {what} — {cost}")
+                for option in planner.resolutions(gap, plan):
+                    outcome = (
+                        f"earn {_count(option.gain, 'drop')} instead of {option.keep} "
+                        f"(out of {option.total})"
+                        if option.total else "free up watch time"
+                    )
+                    cost = (
+                        f", giving up {_count(option.rival_keeps, 'drop')}"
+                        if option.rival_keeps else ""
+                    )
+                    print(f"        Skip {option.drop_game} — {option.drop_campaign} "
+                          f"to {outcome}{cost}.")
 
         if plan.unconfident:
             names = sorted({t.game for t in plan.unconfident})
             print(
-                f"\n  Мало замеров эфира: {', '.join(names)}. "
-                "Пока считаю их доступными всегда — оценка оптимистичная. "
-                "Держи 'scan --loop' запущенным, чтобы статистика набралась."
+                f"\n  Too few samples for {', '.join(names)}. "
+                "This estimate assumes streams are always live and may be too optimistic. "
+                "Keep 'scan --loop' running to collect more samples."
             )
 
 
 async def cmd_telegram(args) -> None:
-    """Записать токен бота. Владельцем станет первый, кто напишет /start."""
+    """Save the bot token. The first person to send /start becomes the owner."""
     from .telegram import Config
 
     config = Config(DATA_DIR / "telegram.json")
     if args.forget:
         (DATA_DIR / "telegram.json").unlink(missing_ok=True)
-        print("Настройки Telegram удалены")
+        print("Telegram settings removed.")
         return
     if args.token:
         config.token = args.token
         config.chat_id = None
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         config.save()
-        print("Токен сохранён. Запусти 'serve' и напиши боту /start — "
-              "первый написавший станет владельцем.")
+        print("Token saved. Run 'serve' and send /start to your bot. "
+              "The first person to send /start becomes the owner.")
         return
     if not config.token:
-        print("Токен не задан. Возьми у @BotFather и передай: telegram <токен>")
+        print("No token configured. Get one from @BotFather and run 'telegram <token>'.")
         return
-    print(f"Токен есть. Владелец: {config.chat_id or 'ещё не назначен'}")
+    print(f"Token configured. Owner: {config.chat_id or 'not assigned yet'}")
 
 
 async def _ensure_login() -> None:
@@ -342,14 +345,14 @@ async def _ensure_login() -> None:
 
 
 def cmd_serve(args) -> None:
-    """Служба фармит и планирует, веб-интерфейс её показывает."""
+    """Start the service and its web interface."""
     import threading
     import webbrowser
 
     from . import web
     from .service import Service
 
-    # веб-сервер логиниться не умеет — код показывать некому, делаем это здесь
+    # Show the Twitch login code in the terminal before starting the service.
     asyncio.run(_ensure_login())
 
     service = Service()
@@ -357,9 +360,9 @@ def cmd_serve(args) -> None:
     web.attach(service)
 
     url = f"http://{args.host}:{args.port}"
-    print(f"Вахта на {url}  (Ctrl+C для выхода)")
+    print(f"Vahta is running at {url}  (press Ctrl+C to quit)")
     if args.open:
-        # сервер поднимается пару секунд, раньше открывать нечего
+        # Give the web server a moment to start.
         threading.Timer(3.0, lambda: webbrowser.open(url)).start()
     try:
         web.serve(args.host, args.port)
@@ -371,106 +374,112 @@ async def cmd_watch(args) -> None:
     async with Twitch(DATA_DIR) as tw:
         await tw.ensure_login(interactive=False)
         with Store(DB_PATH) as store:
-            # Здесь фармится одна игра по прямой просьбе, плана и очереди нет —
-            # значит и делить время не с кем, ломоть не нужен
+            # A single game does not need to share watch time with a queue.
             await w.watch(
                 tw, args.game, store=store, minutes=None, unlinked=args.unlinked
             )
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="vahta", description="Фарм Twitch-дропсов")
-    parser.add_argument("-v", "--verbose", action="store_true", help="подробный лог")
-    sub = parser.add_subparsers(dest="cmd", required=True)
+    parser = argparse.ArgumentParser(prog="vahta", description="Track and claim Twitch Drops.")
+    parser.add_argument("-v", "--verbose", action="store_true", help="show debug logs")
+    sub = parser.add_subparsers(dest="cmd", title="commands", metavar="COMMAND", required=True)
 
-    p = sub.add_parser("login", help="войти в Twitch")
-    p.add_argument("--forget", action="store_true", help="забыть сохранённый токен")
+    p = sub.add_parser("login", help="sign in to Twitch")
+    p.add_argument("--forget", action="store_true", help="remove the saved Twitch token")
     p.set_defaults(func=cmd_login)
 
-    p = sub.add_parser("campaigns", help="активные кампании")
+    p = sub.add_parser("campaigns", help="list active campaigns")
     p.set_defaults(func=cmd_campaigns)
 
-    p = sub.add_parser("inventory", help="прогресс по кампаниям в процессе")
-    p.add_argument("--rewards", action="store_true", help="и все полученные награды списком")
+    p = sub.add_parser("inventory", help="show progress for ongoing campaigns")
+    p.add_argument("--rewards", action="store_true", help="also list every reward received")
     p.set_defaults(func=cmd_inventory)
 
-    p = sub.add_parser("claim", help="забрать всё готовое")
+    p = sub.add_parser("claim", help="claim all available drops")
     p.set_defaults(func=cmd_claim)
 
-    p = sub.add_parser("channels", help="живые каналы по игре и есть ли на них дропсы")
-    p.add_argument("game")
-    p.add_argument("--limit", type=int, default=15)
+    p = sub.add_parser("channels", help="list live channels and their campaigns")
+    p.add_argument("game", help="Twitch game name")
+    p.add_argument("--limit", type=int, default=15, help="maximum channels to check (default: %(default)s)")
     p.set_defaults(func=cmd_channels)
 
-    p = sub.add_parser("watch", help="фармить игру")
-    p.add_argument("game")
+    p = sub.add_parser("watch", help="farm drops for one game")
+    p.add_argument("game", help="Twitch game name")
     p.add_argument(
         "--unlinked",
         action="store_true",
-        help="брать и кампании без привязанного игрового аккаунта",
+        help="include campaigns without a linked game account",
     )
     p.set_defaults(func=cmd_watch)
 
-    p = sub.add_parser("history", help="что отфармлено, по играм")
-    p.add_argument("game", nargs="?", help="показать дропы одной игры")
+    p = sub.add_parser("history", help="show claimed drops by game")
+    p.add_argument("game", nargs="?", help="show drops for one game")
     p.set_defaults(func=cmd_history)
 
-    p = sub.add_parser("uptime", help="как часто по игре есть канал с дропсами")
-    p.add_argument("--days", type=int, default=14)
+    p = sub.add_parser("uptime", help="show how often drops-enabled channels are live")
+    p.add_argument("--days", type=int, default=14, help="days of samples to use (default: %(default)s)")
     p.set_defaults(func=cmd_uptime)
 
-    p = sub.add_parser("watchlist", help="игры, за которыми следим")
-    p.add_argument("--days", type=int, default=14)
+    p = sub.add_parser("watchlist", help="list games in priority order")
+    p.add_argument("--days", type=int, default=14, help="days of samples to use (default: %(default)s)")
     p.set_defaults(func=cmd_watchlist)
 
-    p = sub.add_parser("watchlist-add", help="добавить игру в вотчлист")
-    p.add_argument("game")
+    p = sub.add_parser("watchlist-add", help="add a game to the watchlist")
+    p.add_argument("game", help="Twitch game name")
     p.set_defaults(func=cmd_watchlist_add)
 
-    p = sub.add_parser("watchlist-rm", help="убрать игру из вотчлиста")
-    p.add_argument("game")
+    p = sub.add_parser("watchlist-rm", help="remove a game from the watchlist")
+    p.add_argument("game", help="game name")
     p.set_defaults(func=cmd_watchlist_rm)
 
-    p = sub.add_parser("watchlist-move", help="сменить приоритет игры")
-    p.add_argument("game")
-    p.add_argument("position", type=int)
+    p = sub.add_parser("watchlist-move", help="change a game's priority")
+    p.add_argument("game", help="game name")
+    p.add_argument("position", type=int, help="new position (1 is highest)")
     p.set_defaults(func=cmd_watchlist_move)
 
-    p = sub.add_parser("scan", help="обойти вотчлист: кампании и доступность эфира")
-    p.add_argument("--loop", action="store_true", help="крутиться в фоне")
-    p.add_argument("--interval", type=float, default=scanner.SCAN_INTERVAL)
+    p = sub.add_parser("scan", help="check the watchlist for campaigns and live streams")
+    p.add_argument("--loop", action="store_true", help="repeat until stopped")
+    p.add_argument("--interval", type=float, default=scanner.SCAN_INTERVAL,
+                   help="seconds between scans in loop mode (default: %(default)g)")
     p.set_defaults(func=cmd_scan)
 
-    p = sub.add_parser("plan", help="расписание фарма и разбор конфликтов")
-    p.add_argument("--days", type=int, default=14)
+    p = sub.add_parser("plan", help="show the schedule and deadline conflicts")
+    p.add_argument("--days", type=int, default=14, help="days to plan ahead (default: %(default)s)")
     p.set_defaults(func=cmd_plan)
 
-    p = sub.add_parser("telegram", help="настроить Telegram-бота")
-    p.add_argument("token", nargs="?", help="токен от @BotFather")
-    p.add_argument("--forget", action="store_true", help="забыть настройки")
+    p = sub.add_parser("telegram", help="configure the Telegram bot")
+    p.add_argument("token", nargs="?", help="bot token from @BotFather")
+    p.add_argument("--forget", action="store_true", help="remove Telegram settings")
     p.set_defaults(func=cmd_telegram)
 
-    p = sub.add_parser("serve", help="веб-интерфейс и автопилот")
-    p.add_argument("--port", type=int, default=8420)
-    p.add_argument("--host", default="127.0.0.1")
-    p.add_argument("--open", action="store_true", help="открыть браузер")
+    p = sub.add_parser("serve", help="start automatic farming and the web interface")
+    p.add_argument("--port", type=int, default=8420, help="HTTP port (default: %(default)s)")
+    p.add_argument("--host", default="127.0.0.1", help="address to listen on (default: %(default)s)")
+    p.add_argument("--open", action="store_true", help="open the web interface in your browser")
     p.set_defaults(func=cmd_serve, sync=True)
 
     args = parser.parse_args(argv)
     setup_logging(args.verbose)
+    # CLI calls to shared modules use English. With 'serve', Service.start()
+    # loads the user's language for the web interface and the bot as usual.
+    previous = i18n.lang()
+    i18n.set_lang("en")
     try:
         if getattr(args, "sync", False):
-            args.func(args)  # uvicorn заводит свой цикл событий
+            args.func(args)  # uvicorn starts its own event loop
         else:
             asyncio.run(args.func(args))
     except KeyboardInterrupt:
-        print("\nОстановлено")
+        print("\nStopped.")
     except LoginRequired as e:
-        print(f"{e}", file=sys.stderr)
+        print(english(e), file=sys.stderr)
         return 2
     except (TwitchError, LookupError) as e:
-        print(f"Ошибка: {e}", file=sys.stderr)
+        print(f"Error: {english(e)}", file=sys.stderr)
         return 1
+    finally:
+        i18n.set_lang(previous)
     return 0
 
 

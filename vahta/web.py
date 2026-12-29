@@ -39,7 +39,7 @@ from . import update as upd
 from . import i18n
 from .i18n import L
 from .api import LoginRequired, TwitchError
-from .messages import Message, localized
+from .messages import Message, english, localized
 from .paths import DATA_DIR, STATIC_DIR
 from .service import Live, Service, _note, await_login, login_failure
 from .settings import THEMES
@@ -60,7 +60,7 @@ def attach(service: Service) -> None:
 
 def svc() -> Service:
     if _service is None:
-        raise RuntimeError("служба не подключена: вызови web.attach(service)")
+        raise RuntimeError("Service is not attached. Call web.attach(service).")
     return _service
 
 
@@ -242,7 +242,7 @@ async def _current_plan(s: Service) -> planner.Plan:
     except LoginRequired:
         return planner.build([])
     except Exception as exc:
-        log.warning("План не построился: %s: %s", type(exc).__name__, exc)
+        log.warning("Could not build schedule: %s: %s", type(exc).__name__, english(exc))
         return planner.build([])
 
 
@@ -486,7 +486,7 @@ async def do_replan() -> JSONResponse:
         except LoginRequired:
             pass
         except Exception as exc:
-            log.warning("Пересчёт не удался: %s: %s", type(exc).__name__, exc)
+            log.warning("Could not recalculate schedule: %s: %s", type(exc).__name__, english(exc))
         return _plan_view(s, s.plan or planner.build([]))
 
     return JSONResponse(await svc().call(go))
@@ -1019,8 +1019,8 @@ async def inventory() -> JSONResponse:
             stale = L("service.login_needed")
         except Exception as exc:
             stale = _note(exc)
-            log.warning("Инвентарь не обновился, показываю свою копию: %s: %s",
-                        type(exc).__name__, exc)
+            log.warning("Inventory refresh failed, showing cached data: %s: %s",
+                        type(exc).__name__, english(exc))
         rewards = _rewards(s)
         totals = s.store.totals()
         games = [
@@ -1158,7 +1158,7 @@ async def inventory_games() -> JSONResponse:
         except LoginRequired:
             return {"games": [], "needs_login": True}
         except Exception as exc:
-            log.warning("Игры из инвентаря не пришли: %s: %s", type(exc).__name__, exc)
+            log.warning("Could not load games from inventory: %s: %s", type(exc).__name__, english(exc))
             return {"games": [], "error": _note(exc)}
         watched = {row["game_id"] for row in s.store.watchlist()}
         games: dict[str, dict] = {}
@@ -1200,7 +1200,7 @@ async def watchlist_add_inventory(body: GamesIn) -> JSONResponse:
         except LoginRequired:
             return {"added": 0, "needs_login": True}, 200
         except Exception as exc:
-            log.warning("Игры из инвентаря не добавились: %s", exc)
+            log.warning("Could not add games from inventory: %s", english(exc))
             return {"added": 0, "error": _note(exc)}, 200
         known = {
             camp.game_id: camp for camp in inv.campaigns if camp.game_id

@@ -94,7 +94,7 @@ def ключи() -> dict:
         "sgdb": os.environ.get("SGDB") or из_файла.get("steamgriddb", ""),
     }
     if not got["tw_id"] or not got["tw_secret"]:
-        sys.exit("Нет ключей Twitch: положи их в data/keys.json или в TW_ID/TW_SECRET")
+        sys.exit("Missing Twitch credentials. Set TW_ID and TW_SECRET or add them to data/keys.json.")
     return got
 
 
@@ -133,15 +133,15 @@ def каталог(http: httpx.Client) -> dict[str, dict]:
         страниц += 1
         впустую = впустую + 1 if len(игры) == было else 0
         if впустую > 2:
-            print("  курсор крутится на месте, останавливаюсь")
+            print("  No new categories on three consecutive pages. Stopping the scan.")
             break
         курсор = (тело.get("pagination") or {}).get("cursor", "")
         if not курсор or not строки:
             break
         if страниц % 20 == 0:
-            print(f"  {страниц} страниц, {len(игры)} категорий")
-    print(f"каталог: {len(игры)} категорий за {страниц} страниц, "
-          f"{time.monotonic() - начало:.0f} с")
+            print(f"  {страниц} pages, {len(игры)} categories")
+    print(f"Catalog scan found {len(игры)} categories across {страниц} pages "
+          f"in {time.monotonic() - начало:.0f} s.")
     return игры
 
 
@@ -164,15 +164,15 @@ def свои(игры: dict[str, dict]) -> list[str]:
     были: list[str] = []
     try:
         строки = httpx.get(ЖИВОЙ, timeout=10).json().get("campaigns") or []
-        print(f"  живой каталог: {len(строки)} кампаний")
+        print(f"  Live catalog contains {len(строки)} campaigns.")
         for row in строки:
             были.append(row["game_id"])
             игры.setdefault(row["game_id"], {
                 "id": row["game_id"], "name": row["game"],
                 "art": row.get("box_art", ""), "igdb": ""})
     except Exception as exc:
-        print(f"  живой каталог недоступен ({type(exc).__name__}) — "
-              f"«Вахта» не запущена, беру только историю из базы")
+        print(f"  Live catalog unavailable ({type(exc).__name__}). "
+              "Using only the local database history.")
 
     for path in БАЗЫ:
         if not path.exists():
@@ -182,9 +182,9 @@ def свои(игры: dict[str, dict]) -> list[str]:
             rows = db.execute("SELECT id, name, box_art FROM game").fetchall()
             db.close()
         except sqlite3.Error as exc:
-            print(f"  база {path} не открылась: {exc}")
+            print(f"  Could not read database {path} ({exc}).")
             continue
-        print(f"  {path}: {len(rows)} игр")
+        print(f"  {path} ({len(rows)} games)")
         for gid, name, art in rows:
             были.append(gid)
             # Игры может не быть в каталоге: дропсы идут и у тех, кого сейчас
@@ -203,7 +203,7 @@ def steam_appid(http: httpx.Client, k: dict, tok: str, igdb_ids: list[str]) -> d
             f"fields game,uid; where game = ({','.join(пачка)}) "
             f"& external_game_source = {STEAM}; limit 500;"))
         if r.status_code != 200:
-            print(f"  IGDB отказал: {r.status_code} {r.text[:120]}")
+            print(f"  IGDB returned HTTP {r.status_code} {r.text[:120]}")
             continue
         for row in r.json():
             найдено.setdefault(str(row["game"]), row["uid"])
@@ -250,14 +250,14 @@ def иконки(http: httpx.Client, k: dict, tok: str, игры: dict[str, dict
     и в отчёте стоит только чтобы не искать его снова.
     """
     if not k["sgdb"]:
-        print("Ключа SteamGridDB нет — иконки пропускаю")
+        print("Missing SteamGridDB key. Skipping icons.")
         return 0, {}
     ручные = json.loads(РУЧНАЯ.read_text("utf8")) if РУЧНАЯ.exists() else {}
     head = {"Authorization": f"Bearer {k['sgdb']}"}
 
     есть_igdb = [игры[g]["igdb"] for g in нужны if игры.get(g, {}).get("igdb")]
     appids = steam_appid(http, k, tok, есть_igdb) if есть_igdb else {}
-    print(f"  appid в Steam нашёлся у {len(appids)} из {len(есть_igdb)}")
+    print(f"  Found Steam app IDs for {len(appids)} of {len(есть_igdb)} games.")
 
     нашли, промахи, пустые, без_igdb = 0, [], [], []
     for gid in нужны:
@@ -295,16 +295,17 @@ def иконки(http: httpx.Client, k: dict, tok: str, игры: dict[str, dict
             нашли += 1
         else:
             пустые.append(f"{игра['name']} (sgdb {sgdb_id})")
-    return нашли, {"нет на SteamGridDB — привязать руками": промахи,
-                   "есть, но иконок не залито — нужен запасной рисунок": пустые,
-                   "без igdb_id у Twitch — среди них есть и игры, и служебные категории":
-                       без_igdb}
+    return нашли, {
+        "No SteamGridDB match, manual mapping needed": промахи,
+        "No icons on SteamGridDB, fallback image needed": пустые,
+        "Games and categories without a Twitch igdb_id": без_igdb,
+    }
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Собрать базу игр Twitch")
+    ap = argparse.ArgumentParser(description="Build the Twitch game catalog.")
     ap.add_argument("--icons", action="store_true",
-                    help="искать иконки на SteamGridDB (брошено, по умолчанию нет)")
+                    help="look up icons on SteamGridDB (deprecated, disabled by default)")
     args = ap.parse_args()
 
     k = ключи()
@@ -313,15 +314,15 @@ def main() -> None:
 
     with httpx.Client(headers=head, timeout=60) as http:
         игры = каталог(http)
-        print("история «Вахты»:")
+        print("Vahta history")
         нужны = свои(игры)
-        print(f"  игр с дропсами за всё время: {len(нужны)}")
+        print(f"  Found {len(нужны)} games with Drops across all campaigns.")
 
         нашли, промахи = 0, {}
         if args.icons:
-            print("иконки:")
+            print("Game icons")
             нашли, промахи = иконки(http, k, tok, игры, нужны)
-            print(f"  иконка нашлась у {нашли} из {len(нужны)}")
+            print(f"  Found icons for {нашли} of {len(нужны)} games.")
 
     # Найденное прошлым разом переносим, даже когда иконки не искали: рабочий
     # файл пишется заново каждый запуск, и обычный обход каталога иначе стирал бы
@@ -347,17 +348,18 @@ def main() -> None:
         {"built": date.today().isoformat(), "games": лёгкие},
         ensure_ascii=False, separators=(",", ":")).encode("utf8"), 9))
 
-    print(f"\n{РАБОЧАЯ.relative_to(КОРЕНЬ)} — {РАБОЧАЯ.stat().st_size / 1_000_000:.1f} МБ")
-    print(f"{ГОТОВАЯ.relative_to(КОРЕНЬ)} — "
-          f"{ГОТОВАЯ.stat().st_size / 1000:.0f} КБ, {len(лёгкие)} игр")
+    print(f"\n{РАБОЧАЯ.relative_to(КОРЕНЬ)} ({РАБОЧАЯ.stat().st_size / 1_000_000:.1f} MB)")
+    print(f"{ГОТОВАЯ.relative_to(КОРЕНЬ)} "
+          f"({ГОТОВАЯ.stat().st_size / 1000:.0f} KB, {len(лёгкие)} games)")
     # Имя с датой нужно «Вахте»: по нему она сравнивает базу в релизе со своей
     # (см. `vahta/releases.py`). Релиз `games` — отдельный пререлиз, чтобы
     # не стать «последним» вместо версии приложения
     имя = f"games-{date.today().isoformat()}.json.gz"
-    print(f"\nРаздать: cp {ГОТОВАЯ.relative_to(КОРЕНЬ)} {имя}")
+    print('\nCreate the release once before the first upload.\n'
+          '  gh release create games --prerelease --title "Game catalog" '
+          '--notes "Twitch game catalog for search suggestions"')
+    print(f"\nPublish the catalog\n  cp {ГОТОВАЯ.relative_to(КОРЕНЬ)} {имя}")
     print(f"  gh release upload games {имя} --clobber")
-    print('  (первый раз: gh release create games --prerelease --title "База игр" '
-          '--notes "База игр Twitch для подсказок")')
     for заголовок, список in промахи.items():
         if список:
             print(f"\n{заголовок} ({len(список)}):")

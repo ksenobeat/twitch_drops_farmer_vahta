@@ -37,6 +37,7 @@ import httpx
 from . import games
 from . import runtime
 from . import releases
+from .messages import english
 
 log = logging.getLogger("vahta")
 
@@ -79,12 +80,12 @@ def tidy(where: Path, keep: Path | None = None) -> None:
             continue
         try:
             path.unlink()
-            log.info("Убрал ненужный инсталлер: %s", path.name)
+            log.info("Removed unused installer: %s", path.name)
         except OSError as exc:
-            log.debug("Инсталлер %s не убрался: %s", path.name, exc)
+            log.debug("Could not remove installer %s: %s", path.name, english(exc))
 
 
-async def fetch(url: str, sha256: str, into: Path, что: str = "Обновление") -> Path | None:
+async def fetch(url: str, sha256: str, into: Path, что: str = "Update") -> Path | None:
     """Скачать и проверить. None, если что-то не сошлось.
 
     Файл пишется рядом под временным именем и переименовывается только после
@@ -107,13 +108,13 @@ async def fetch(url: str, sha256: str, into: Path, что: str = "Обновле
                         digest.update(chunk)
                         file.write(chunk)
     except Exception as exc:
-        log.warning("%s не скачалось: %s: %s", что, type(exc).__name__, exc)
+        log.warning("%s download failed: %s: %s", что, type(exc).__name__, english(exc))
         tmp.unlink(missing_ok=True)
         return None
 
     got = digest.hexdigest()
     if got.lower() != sha256.strip().lower():
-        log.warning("%s не сошлось по хэшу: ждали %s, получили %s", что, sha256, got)
+        log.warning("%s hash mismatch: expected %s, got %s", что, sha256, got)
         tmp.unlink(missing_ok=True)
         return None
 
@@ -146,7 +147,7 @@ def install(setup: Path, sha256: str = "") -> bool:
     if runtime.SERVER_MODE:
         return False
     if not verified(setup, sha256):
-        log.warning("Инсталлер не прошёл проверку перед запуском: %s", setup.name)
+        log.warning("Installer failed verification before launch: %s", setup.name)
         return False
     try:
         subprocess.Popen(
@@ -154,10 +155,10 @@ def install(setup: Path, sha256: str = "") -> bool:
             close_fds=True,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        log.info("Инсталлер запущен: %s", setup.name)
+        log.info("Started installer: %s", setup.name)
         return True
     except OSError as exc:
-        log.warning("Инсталлер не запустился: %s: %s", type(exc).__name__, exc)
+        log.warning("Could not start installer: %s: %s", type(exc).__name__, english(exc))
         return False
 
 
@@ -188,7 +189,7 @@ async def prepare(service) -> Path | None:
         tidy(into.parent, keep=into)
         return into
 
-    log.info("Качаю обновление %s", version)
+    log.info("Downloading update %s", version)
     got = await fetch(service.update_url, service.update_sha256, into)
     if got is not None:
         # прежние версии больше не понадобятся: ставить будем эту
@@ -214,7 +215,7 @@ async def loop(service) -> None:
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # обновление не должно ничего ломать
-            log.warning("Проверка обновления сорвалась: %s: %s", type(exc).__name__, exc)
+            log.warning("Update check failed: %s: %s", type(exc).__name__, english(exc))
         await asyncio.sleep(CHECK_EVERY)
 
 

@@ -413,7 +413,7 @@
   "ui.already_downloaded_and_verified_it_installs": "Downloaded and verified. The update will install during the next break in farming.",
   "ui.open_the_release_on_github": "View release on GitHub",
   "ui.cant_reach_the_service": "can't reach the service",
-  "api.login_needed": "Login required. Run 'vahta login'",
+  "api.login_needed": "Login required. Run 'python -m vahta.cli login'",
   "api.device_error": "Twitch didn't provide a login code (HTTP {status}). Try again later.",
   "api.invalid_token": "Login succeeded, but the token failed validation",
   "api.code_expired": "The code expired. Log in again.",

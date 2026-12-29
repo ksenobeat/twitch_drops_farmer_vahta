@@ -1,543 +1,172 @@
-# Вахта
+<p align="center">
+  <img src="design/en/vahta.svg" width="100%" alt="Vahta — Twitch Drops scheduler">
+</p>
 
-[English](README.en.md)
+<p align="center">
+  <strong><a href="https://github.com/ksenobeat/twitch_drops_farmer_vahta/releases/latest">Download for Windows</a></strong>
+  &nbsp; · &nbsp; <a href="deploy/README.en.md">Deploy with Docker</a>
+  &nbsp; · &nbsp; <a href="#command-line">CLI</a>
+  &nbsp; · &nbsp; <a href="#languages">17 languages</a>
+  &nbsp; · &nbsp; <a href="README.ru.md">Русский</a>
+</p>
 
-Бесплатный инструмент с открытым исходным кодом, который сам собирает
-Twitch-дропсы и планирует просмотр по нескольким играм с учётом дедлайнов
-и того, когда по игре вообще идут эфиры. Каталог кампаний, вотчлист,
-расписание, инвентарь, уведомления Windows и Telegram. С версии 0.6.0
-доступно [17 языковых вариантов](#язык-интерфейса).
+**Vahta** tracks Twitch Drops across your favorite games, plans when to watch and claims rewards as they become available. Add a game once, even between campaigns. Vahta will pick it up when a new campaign opens.
 
-Работает двумя способами — код и интерфейс у них общие:
+![Vahta's Now screen showing a live campaign, watch progress and a choice between competing rewards](design/en/now.png)
 
-| | Где живёт | Как открывается |
+> [!WARNING]
+> Automated viewing can put your Twitch account at risk. Vahta uses unofficial Twitch APIs, which can change without notice. Avoid running two copies or watching another stream on the same account while Vahta is active.
+
+## Get started
+
+| | Windows desktop | Self-hosted server |
 |---|---|---|
-| **Приложение для Windows** | на вашем компьютере, в трее | своё окно; инсталлер и автообновление из релизов GitHub |
-| **Свой сервер** | Docker на домашнем сервере, NAS или VPS | браузер, вход по паролю — [как запустить](deploy/README.md) |
+| **Best for** | A PC you leave running | A home server, NAS or VPS |
+| **Controls** | Desktop window and system tray | Password-protected web panel |
+| **Updates** | Automatic between viewing sessions, or manual | Rebuild and restart the container |
+| **Install** | [Windows installer](https://github.com/ksenobeat/twitch_drops_farmer_vahta/releases/latest) | [Docker Compose guide](deploy/README.en.md) |
 
-Никаких промокодов, платных функций, аккаунтов и телеметрии: «Вахта» ходит
-только в Twitch, в Telegram (если вы подключили бота) и на GitHub — проверить
-новую версию. Лицензия — [MIT](LICENSE).
+1. **Sign in to Twitch.** Get a device code from Vahta and confirm it at [twitch.tv/activate](https://www.twitch.tv/activate). Your Twitch password stays on Twitch.
+2. **Choose your games.** Add titles under **My games** or browse active campaigns in **Catalog**. Drag games into priority order.
+3. **Link your game accounts.** Follow the publisher links in **Catalog**. Vahta skips unlinked campaigns by default.
+4. **Check the plan.** Open **Now** to see the current channel and progress. **Schedule** shows the next 14 days and flags rewards you might miss.
 
-> **Риск.** Автоматизация просмотра формально противоречит условиям Twitch.
-> Держите ферму на отдельном аккаунте. «Вахта» использует приватный API Twitch,
-> и когда Twitch его меняет, программа временно ломается до обновления.
+On Windows, download the `Vahta-Setup-*.exe` asset from the latest release. The installer runs without administrator rights. The executable is unsigned, so Windows may show a SmartScreen warning. By default, closing the window keeps Vahta running in the tray. Choose **Quit** in the tray menu to stop it.
 
-## Как работает
+## How Vahta picks the next stream
 
-Видео не скачивается. «Вахта» получает HLS-плейлист и примерно каждые 20 секунд
-проверяет его сегменты запросами HEAD, без загрузки тел видео и аудио.
-Засчитанные минуты и награды читает из Twitch. Старые `minute-watched`-пинги
-заменены 10 октября 2026 после остановки прогресса EXFIL Brothers.
+Suppose one game needs two hours of watch time, but eligible streams are live for only a quarter of the day. Vahta budgets roughly eight hours of calendar time for that campaign. It can work on other games while it waits.
 
-**Успешный сетевой запрос не доказывает рост прогресса.** `dropCurrentSession`
-может отдавать прежнее число или сессию другого канала. Узнать, жив ли эфир,
-можно только спросив. [vahta/watcher.py](vahta/watcher.py) поэтому переспрашивает
-состояние стрима **каждый круг** — ушедший стример и сменённая игра уводят
-с канала за минуту, а перезапуск эфира не уводит вовсе, только обновляет номер
-трансляции. Плюс сторож на единственный оставшийся случай: если эфир идёт,
-а засчитанные минуты не растут пять тиков подряд — меняем канал.
+![Schedule view with viewing windows, deadlines and time remaining for each campaign](design/en/schedule.png)
 
-Кампании и прогресс читаются через приватный GraphQL API Twitch
-(`gql.twitch.tv`); события просмотра отправляются отдельно на телеметрию Twitch.
-Документации по нему нет, хэши запросов лежат в [vahta/constants.py](vahta/constants.py).
-Когда Twitch меняет схему, чинить нужно в первую очередь там: признак —
-ошибка `PersistedQueryNotFound`. Зависимость от приватного API Twitch —
-известный риск: внешние изменения могут потребовать обновления приложения.
+- **Stream availability.** Vahta combines past availability, remaining watch time and deadlines to decide which campaign needs attention first.
+- **Progress checks.** Vahta reads the minutes Twitch credits. If a stream goes offline, changes games or stops earning progress, Vahta looks for another channel.
+- **Conflicting campaigns.** When time runs short, Vahta shows which drops each choice would cost. You can decide in the app or through Telegram.
 
-## Служба и интерфейс
+<details>
+<summary><strong>Explore the other four screens</strong></summary>
 
-Фарм, планирование и данные живут в [vahta/service.py](vahta/service.py) —
-**в своём потоке со своим циклом событий**. Веб-интерфейс
-([vahta/web.py](vahta/web.py)) ничем не владеет: он только превращает
-состояние службы в JSON. Поэтому интерфейс можно уронить, перезапустить или
-не поднимать вовсе — вахта продолжается.
+| My games · Set priorities | Catalog · Find campaigns |
+|:---:|:---:|
+| [![Games ordered by priority](design/en/games.png)](design/en/games.png) | [![Campaign filters and account links](design/en/catalog.png)](design/en/catalog.png) |
+| **Inventory · Review rewards** | **Settings · Configure Vahta** |
+| [![Twitch rewards and time watched](design/en/inventory.png)](design/en/inventory.png) | [![Account, Telegram, language and appearance settings](design/en/settings.png)](design/en/settings.png) |
 
-Отсюда правило, которое легко нарушить и трудно заметить: **`store` и `tw`
-трогаются только из потока службы.** Соединение sqlite3 привязано к своему
-потоку, а `Twitch` — к своему циклу. Всё, что их касается, оформляется
-функцией от службы и уходит в `service.call(...)`:
+Screenshots use sample data. Open an image to view it at full size.
 
-```python
-rows = await svc().call(lambda s: s.store.watchlist())
-```
-
-Проверяет это [tests/test_service.py](tests/test_service.py): там веб-слой
-перезапускается на живой службе, а обращение к базе мимо `call` падает
-с `ProgrammingError` — как и должно.
-
-Потоков в приложении четыре, и порядок запуска в [vahta/app.py](vahta/app.py)
-не случайный: главный поток обязан достаться окну (`webview.start()` иначе
-не работает), поэтому трей уходит в `run_detached()`, а сервер и служба —
-в свои потоки. Окно создаётся последним.
-
-## Установка
-
-Готовая «Вахта» ставится инсталлером `Vahta-Setup-<версия>.exe`: на
-пользователя, в `%LOCALAPPDATA%\Programs\Vahta`, без прав администратора.
-Он же предлагает ярлык и автозапуск, а при удалении спрашивает, удалять ли
-данные — вход в Twitch и историю. Установка поверх старой версии
-данные не трогает.
-
-Инсталлер лежит в [релизах на GitHub](https://github.com/ksenobeat/twitch_drops_farmer_vahta/releases).
-SmartScreen предупредит при скачивании: exe не подписан. Не доверяете
-готовой сборке — соберите сами из исходников, это пара команд.
-
-Из исходников:
-
-```bash
-py -3.12 -m venv env
-env\Scripts\python.exe -m pip install -r requirements.txt
-```
-
-Сборка своей версии — [installer/README.md](installer/README.md):
-
-```bash
-env\Scripts\python.exe build.py
-"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\vahta.iss
-```
-
-## Язык интерфейса
-
-Выбрать язык можно в установщике Windows, в мастере первого запуска
-и в «Настройках». У окна, меню в трее, уведомлений Windows, веб-панели,
-страницы входа и Telegram-бота один общий язык. Команды бота остаются
-прежними. Перевод не затрагивает CLI и технические журналы.
-
-| Язык | Код | Язык | Код |
-|---|---|---|---|
-| Английский | `en` | Чешский | `cs` |
-| Французский | `fr` | Словацкий | `sk` |
-| Русский | `ru` | Венгерский | `hu` |
-| Немецкий | `de` | Румынский | `ro` |
-| Испанский (Испания) | `es` | Турецкий | `tr` |
-| Испанский (Мексика) | `es-MX` | Японский | `ja` |
-| Итальянский | `it` | Корейский | `ko` |
-| Португальский (Португалия) | `pt` | Китайский (упрощённый) | `zh-CN` |
-| Польский | `pl` | | |
-
-При обновлении «Вахта» сохраняет выбор из `data/settings.json`. Если в старом
-файле ещё нет поля `lang`, интерфейс останется русским.
-
-При новой установке «Вахта» сначала проверяет переменную `VAHTA_LANG`,
-затем выбор в установщике Windows (`setup-lang.txt` рядом с exe), затем
-язык системы. Если ничего не подошло, включается английский. В
-[Docker](deploy/README.md#переменные-окружения) язык можно задать до
-первого входа в панель, например `VAHTA_LANG=es-MX`.
-
-## Использование
-
-Запусти **Вахта.exe**. Появится иконка в трее и своё окно — WebView2, без
-адресной строки и вкладок. Крестик закрывает окно, но не программу: фарм
-продолжается, выход через меню иконки. Это переключается в настройках.
-
-В первый раз окно встречает мастером из четырёх шагов: вход в Twitch, игры под
-фарм, привязка игровых аккаунтов и поведение — крестик, автозапуск,
-уведомления. Пропустить можно на любом шаге, всё это лежит и в «Настройках».
-
-Иконка в трее живая: средняя полоса знака растёт по прогрессу текущей смены
-и краснеет, когда план перестал сходиться.
-
-Титульная строка своя, а не системная: знак, «ВАХТА» и три кнопки справа.
-За строку окно таскают, двойной клик по ней разворачивает. Тянуть за края,
-разворачивать через `Win+↑` и прилипать к краям экрана окно не разучилось —
-рамка ему возвращена, просто её не видно.
-
-Слева — переходы по экранам со счётчиками: сколько конфликтов, игр, кампаний
-в каталоге. Под ними — сколько идёт нынешняя смена: отсчёт начинается с первой
-засчитанной Twitch минуты и обнуляется, если эфир оборвался. Снизу узкая
-строка: идёт ли фарм, сколько уходит трафика, когда ближайший дедлайн, на
-связи ли Telegram и какая стоит версия.
-
-Тема — «как в системе», тёмная или светлая, переключается в настройках.
-Системная подхватывается на лету, перезапуск не нужен.
-
-**Окно живёт только пока открыто.** Крестик его не прячет, а уничтожает —
-и возвращает системе около 460 МБ, которые занимает WebView2. Открывается оно
-заново мгновенно, а «Вахта» в трее всё это время стоит столько же, сколько
-любая фоновая мелочь. При запуске вместе с Windows окно не открывается вообще,
-пока его не попросят.
-
-Размер и положение окна запоминаются, как и то, что оно было развёрнуто. Если
-монитор, на котором оно стояло, отключили — откроется по центру, а не за краем
-экрана.
-
-**Экземпляр всегда один.** Второй запуск по ярлыку не поднимает вторую
-«Вахту», а открывает окно уже работающей. Иначе два фарма смотрели бы Twitch
-одним аккаунтом — и прогресс дропов рассинхронился бы.
-
-Движка ставить не нужно: WebView2 предустановлен на всех Windows 11 и на
-Windows 10 начиная с обновления 2018 года. На редких машинах без него «Вахта»
-не падает, а показывает интерфейс в браузере и живёт одним треем.
-
-В меню трея: открыть окно, папка с данными, запуск при входе в систему, выход.
-
-## Уведомления
-
-Windows покажет всплывающее окно, когда забран дроп, открылась кампания из
-вотчлиста, план перестал сходиться или протух токен Twitch. Окно «Вахты» для
-этого держать не нужно — сообщения падают в центр уведомлений, как у любой
-другой программы.
-
-Шлёт их иконка в трее: Windows сама превращает её подсказку в тост. Поэтому
-отдельной библиотеки и ярлыка в меню «Пуск» не требуется — и поэтому же при
-запуске `serve` без трея показывать нечем, о чём в настройках честно написано.
-(`AppUserModelID` «Вахта» всё-таки регистрирует, но не ради уведомлений:
-без него панель задач считает её окно окном python.exe.)
-
-Пока окно открыто, о том же самом говорит свой тост в правом нижнем углу —
-он живёт четыре секунды и не ждёт, пока его заметят. Системное уведомление
-нужно для обратного случая: окна нет, а сказать надо.
-
-Переключатель и кнопка **«Проверить»** — на вкладке «Настройки». Кнопка нужна
-не для красоты: тост глушат «Фокусировка внимания», полноэкранный режим и
-системные параметры уведомлений, и без неё непонятно, где искать причину.
-Выбор лежит в `data/settings.json`.
-
-Данные (`auth.json`, база, настройки) лежат в папке `data` рядом с exe. Если
-положить exe в `Program Files`, где писать нельзя, — уедут в `%LOCALAPPDATA%\Vahta`.
-
-## Сеть и приватность
-
-«Вахта» разговаривает только с тремя сторонами:
-
-- **Twitch** — кампании, прогресс, просмотр и получение дропов;
-- **Telegram** — только если вы сами вставили токен своего бота;
-- **GitHub** — раз в шесть часов обычный анонимный запрос к API релизов:
-  есть ли новая версия и свежая база игр. Выключается переключателем
-  «Обновлять автоматически»; тогда проверка — только по кнопке.
-
-Своего сервера у проекта нет: ни телеметрии, ни идентификатора установки,
-ни отпечатка компьютера.
-
-Из исходников то же самое:
-
-```bash
-env\Scripts\python.exe main.py                     # окно и трей
-env\Scripts\python.exe -m vahta.cli serve --open   # без окна: служба, сервер и браузер
-```
-
-`serve` пригождается для отладки: есть консоль, интерфейс открывается в
-браузере, а трея нет — значит нет и уведомлений.
-
-Посмотреть на интерфейс, не поднимая фарм:
-
-```bash
-env\Scripts\python.exe tools\preview.py
-```
-
-Настоящее окно и настоящая вёрстка, но вместо Twitch — выдуманный JSON в словаре
-`FAKE`. Аккаунт не трогается, в базу ничего не пишется. Нужно потому, что до
-половины состояний на живых данных не дотянуться по заказу: конфликт дедлайнов,
-кампания без привязанного аккаунта, игра без замеров, пауза.
-
-## Сборка
-
-```bash
-env\Scripts\python.exe -m pip install pyinstaller
-env\Scripts\python.exe build.py
-```
-
-Получается папка `dist\Вахта\` с exe и зависимостями (`onedir`), без консоли.
-Для раздачи затем собирается `Vahta-Setup-<версия>.exe` через Inno Setup —
-см. [installer/README.md](installer/README.md).
-
-Экраны в окне:
-
-| | |
-|---|---|
-| Сейчас | что фармится, очередь, конфликты с кнопками разбора |
-| Расписание | диаграмма Ганта на две недели, под ней таблица с запасом |
-| Мои игры | вотчлист и приоритеты: номер можно вписать, а можно перетащить |
-| Каталог | все активные кампании Twitch — что подключить и что привязать |
-| Инвентарь | награды с Twitch за всё время плюс наши часы по играм |
-| Настройки | аккаунт Twitch, токен Telegram, язык, тема, уведомления, обновления |
-
-Слушает только localhost, авторизации нет и не нужно.
-
-### Расписание
-
-Полоса Ганта отвечает на «когда и сколько», таблица под ней — на «сколько
-запаса и почему». **Толщина полосы — доля эфира:** кампании идут вперемешку
-и полосы пересекаются, потому что эфир делится, а не резервируется; одинаковая
-толщина у двух пересекающихся полос читалась бы как «обе фармятся целиком»,
-а так не бывает. Пунктирный штрих поперёк строки — дедлайн.
-
-Шкала кончается на самом дальнем из концов работы и дедлайнов, а не через
-14 дней: горизонт плана — это потолок, иначе одна кампания с дальним дедлайном
-сплющила бы остальные в первый пиксель.
-
-### Инвентарь
-
-Twitch не говорит, к какой игре относится награда — `game` пустой у всех до
-единой. «Вахта» подставляет игру там, где id награды сошёлся с benefit'ом
-знакомой кампании: после одного обхода это два десятка наград из полутора
-сотен. Остальное **можно вписать руками** — прямо в строке. Вписанное сильнее
-подстановки и переживает обходы; стёртое поле возвращает автоматику.
-
-### Каталог
-
-Показывает все активные кампании (обычно около сотни). Четыре фильтра:
-
-| фильтр | что показывает |
-|---|---|
-| Доступны мне | кампании, где игровой аккаунт уже привязан — по умолчанию фармятся они |
-| Без привязки | **игры**, по которым кампании есть, но не привязано ничего |
-| Все | весь каталог |
-| В вотчлисте | кампании по играм, за которыми уже следим |
-
-У каждой непривязанной кампании стоит ссылка **«привязать»** на сайт издателя —
-Twitch сам отдаёт её в `accountLinkURL`. Кнопка **«Следить»** добавляет игру
-в вотчлист. Есть поиск по игре, кампании и издателю.
-
-«Без привязки» группирует по играм, а не по кампаниям: привязка одна на игру,
-и пять строк Rust вместо одной были бы шумом. В этом фильтре показывается
-предупреждение — следить можно уже сейчас, но при настройках по умолчанию
-фарм не начнётся, пока игровой аккаунт не привязан.
-
-Поле «добавить игру» подсказывает названия из локальной базы игр Twitch,
-которая поставляется с приложением. Игру можно добавить заранее, даже если
-сейчас по ней нет дропсов: обход заметит появление кампании.
-
-### Вход в Twitch
-
-На вкладке «Настройки». Twitch выдаёт короткий код, его нужно ввести на его же
-сайте — пароль в «Вахту» не вводится и нигде не хранится. Интерфейс поднимается
-и без входа, так что если токен протух, войти можно прямо оттуда.
-
-Сам батник написан **только латиницей**: cmd читает `.bat` побайтово, и
-кириллица внутри сбивает разбор строк — особенно после `chcp`. Все сообщения
-для человека печатает Python, там с UTF-8 всё в порядке.
-
-## CLI
-
-```bash
-env\Scripts\python.exe -m vahta.cli login
-```
-
-Покажет код и ссылку — вводишь код на twitch.tv, токен сохранится в `data/auth.json`.
-
-```bash
-env\Scripts\python.exe -m vahta.cli campaigns          # все активные кампании
-env\Scripts\python.exe -m vahta.cli channels "Rust"    # кто в эфире и какую кампанию крутит
-env\Scripts\python.exe -m vahta.cli watch "Rust"       # фармить
-env\Scripts\python.exe -m vahta.cli watch "Rust" --unlinked  # и без привязки игрового аккаунта
-env\Scripts\python.exe -m vahta.cli inventory          # прогресс по кампаниям в процессе
-env\Scripts\python.exe -m vahta.cli inventory --rewards  # и все полученные награды списком
-env\Scripts\python.exe -m vahta.cli claim              # забрать готовое
-env\Scripts\python.exe -m vahta.cli history            # что отфармлено, по играм
-env\Scripts\python.exe -m vahta.cli history Overwatch  # дропы одной игры
-env\Scripts\python.exe -m vahta.cli uptime             # как часто по игре есть эфир с дропсами
-```
-
-### Вотчлист
-
-Игру можно добавить до того, как по ней появится кампания — сканер сам заметит,
-когда она откроется.
-
-```bash
-env\Scripts\python.exe -m vahta.cli watchlist-add "Rust"
-env\Scripts\python.exe -m vahta.cli watchlist-move "Rust" 1   # порядок = приоритет
-env\Scripts\python.exe -m vahta.cli watchlist-rm "Rust"
-env\Scripts\python.exe -m vahta.cli watchlist
-env\Scripts\python.exe -m vahta.cli scan                      # разовый обход
-env\Scripts\python.exe -m vahta.cli scan --loop               # в фоне, раз в 30 мин
-```
-
-Игры хранятся по id, а не по названию: в каталоге игра может называться
-«Overwatch 2», а в кампании — «Overwatch». При добавлении название сверяется
-с Twitch, опечатки отсекаются сразу.
-
-`watch` держит один канал, опрашивает HLS и раз в минуту проверяет прогресс. Когда дроп
-готов — забирает его и переходит к следующему. Если стример ушёл в офлайн или
-выключил дропсы, ищет другой канал по той же игре.
-
-## Важное
-
-- **Фарм без привязки игрового аккаунта по умолчанию выключен.** Это решение
-  подтверждено 8 сентября 2026: `farm_unlinked=False` сохраняется. Рост минут
-  без привязки подтверждён автором 3 августа; получение предмета в самой игре
-  требует привязки. Ручная настройка «кампании без привязки» и CLI-флаг
-  `--unlinked` остаются доступны, автоматически включать их не нужно.
-- **Отдельный аккаунт под ферму.** Дроп падает в игровой аккаунт, привязанный к
-  тому Twitch-аккаунту, который смотрел. После перепривязки основной Twitch по
-  этим играм дропсы получать перестанет.
-- **Одна игра — это не одна кампания.** По Rust, например, одновременно идут
-  четыре, и какая из них тебе доступна, зависит от того, кто сейчас в эфире:
-  живые каналы могут крутить совсем не ту, что кончается раньше всех. Смотри
-  `channels <игра>` — там видно, кто какую кампанию отдаёт.
-- Не смотреть Twitch тем же аккаунтом параллельно — прогресс рассинхронится.
-  Признак в логе: «Twitch не видит активной дроп-сессии».
-- `data/auth.json` — это полный доступ к аккаунту. Лежит вне git.
-- Автоматизация просмотра формально против Twitch ToS.
-
-## Что дальше
-
-| Этап | Состав |
-|---|---|
-| 1. Ядро | авторизация, GQL, watch-пинги, получение дропов ✅ |
-| 2. Хранилище | SQLite, история по играм, накопление статистики аптайма ✅ |
-| 3. Вотчлист | сканер каталога, слежение за играми без активных кампаний ✅ |
-| 4. Планировщик | очередь по запасу эфира, приоритет вотчлиста, разбор нехваток, веб-UI ✅ |
-| 5. Бот | Telegram поверх готового API ✅ |
+</details>
 
 ## Telegram
 
-Работает через long polling — вебхук, белый IP и открытые порты не нужны.
+Create a bot with [@BotFather](https://t.me/BotFather), paste the token into **Settings** and send the bot `/start` from your own chat. **The first chat to send this command becomes the owner.** The bot uses long polling and requires no incoming port.
 
-Токен от [@BotFather](https://t.me/BotFather) вставляется на вкладке
-**Настройки** — он проверяется через `getMe` и сохраняется только если Telegram
-его принял, а бот поднимается сразу, без перезапуска сервера. Наружу токен
-не отдаётся, в интерфейсе видно только хвост.
+| Command | Action |
+|---|---|
+| `/status` · `/plan` | Check progress or see what comes next |
+| `/watchlist` · `/add Rust` | List tracked games or add a title |
+| `/history` · `/history Rust` | See all claims or filter by game |
+| `/pause 2h` · `/pause off` | Pause or resume farming |
 
-Через CLI то же самое:
+## Languages
 
-```bash
-env\Scripts\python.exe -m vahta.cli telegram <токен от @BotFather>
-```
+Choose a language in the Windows installer, the first-run wizard or **Settings → Language**. The window, tray menu, notifications, web panel, sign-in page and Telegram bot share that choice. You can switch while farming.
 
-Дальше напиши боту `/start`. **Первый написавший становится владельцем**,
-все остальные чаты потом игнорируются — иначе любой, кто найдёт бота,
-управлял бы твоей фермой.
+**The CLI and technical logs are always in English** as of 0.6.1. Game names, channel names and other data from Twitch retain their original spelling.
 
-Команды: `/status`, `/plan`, `/watchlist`, `/add <игра>`, `/history [игра]`,
-`/pause 2ч`, `/pause off`.
+<details>
+<summary><strong>All 17 language options and Docker codes</strong></summary>
 
-Сам присылает: открылась кампания по игре из вотчлиста, забран дроп,
-и конфликт дедлайнов — с кнопками выбора.
+| Language | Code | Language | Code |
+|---|---|---|---|
+| English | `en` | Čeština | `cs` |
+| Français | `fr` | Slovenčina | `sk` |
+| Русский | `ru` | Magyar | `hu` |
+| Deutsch | `de` | Română | `ro` |
+| Español (España) | `es` | Türkçe | `tr` |
+| Español (México) | `es-MX` | 日本語 | `ja` |
+| Italiano | `it` | 한국어 | `ko` |
+| Português (Portugal) | `pt` | 简体中文 | `zh-CN` |
+| Polski | `pl` | | |
 
-### Как разбираются конфликты
+On first launch, Vahta checks `VAHTA_LANG`, the installer selection and then the system language. The fallback is English. Updates keep the saved choice. Older settings without a language entry keep the original Russian interface.
 
-Любой выбор сводится к одному действию — отключить какую-то кампанию, чтобы
-освободить эфир остальным. «Дожать A» означает отказаться от соперника B,
-«отказаться от A» — от самой A. Поэтому кнопка всегда делает ровно одно
-понятное действие, а не запускает скрытую перестановку приоритетов.
-Отключённые кампании лежат в таблице `skipped` и исключаются из плана.
+</details>
 
-## Обновления
+## Run from source
 
-О свежей версии «Вахта» узнаёт из последнего релиза на GitHub
-([vahta/releases.py](vahta/releases.py)). Инсталлер `Vahta-Setup-<версия>.exe`
-качается заранее, сверяется с SHA-256, который GitHub сам считает для каждого
-файла релиза, и ставится **между ломтями фарма** — посреди просмотра обновление
-стоило бы минут, которые Twitch не вернёт. Тихо, без вопросов и без
-перезагрузки; данные и вход в Twitch не трогаются. Не встало — «Вахта»
-продолжает работать в прежней версии.
-
-Форк, который раздаёт свои сборки, указывает свой репозиторий переменной
-`VAHTA_UPDATE_REPO=владелец/имя`.
-
-### Как выпустить версию
-
-1. Поднять `__version__` в [vahta/__init__.py](vahta/__init__.py).
-2. Собрать инсталлер — см. [installer/README.md](installer/README.md).
-3. Создать релиз с тегом `v<версия>` и приложить `dist/Vahta-Setup-<версия>.exe`:
-
-   ```bash
-   gh release create v0.6.0 dist/Vahta-Setup-0.6.0.exe --title "Вахта 0.6.0" --notes "…"
-   ```
-
-База игр для подсказок обновляется отдельно, без выпуска версии:
-`tools/games.py` собирает `games.json.gz` и печатает, как выложить его
-в пререлиз с тегом `games`.
-
-## Планировщик
-
-Фармить можно одну игру за раз, у кампаний свои окна и дедлайны — это
-однопроцессорная задача с прерываниями. В учебном виде для неё оптимален EDF
-(алгоритм Хорна): всегда работать над тем, у чего дедлайн ближе.
-
-**Но у нас очередь строится не по дедлайну, а по запасу**, и разница
-принципиальная. EDF оптимален, когда работать можно в любую минуту; эфирные
-минуты приходят со своей скоростью, и «догнать потом» получается не всегда —
-редкую кампанию физически нельзя отсмотреть быстрее, чем по игре идёт эфир.
-Значит ей надо начинать раньше, даже если дедлайн у неё дальше. Запас
-(`дедлайн − сейчас − остаток / доступность`) это знает, дедлайн — нет. Цель —
-забрать все дропы, а не соблюсти порядок дедлайнов.
-
-Поправка к учебной задаче: прогресс капает только когда живой стример
-с дропсами в эфире, а по нишевой игре это шесть часов в сутки, а не двадцать
-четыре. Отсюда две величины, и путать их нельзя:
-
-- **просмотр занимает календарь один к одному** — смотреть можно только одно
-  за раз, и здесь машина честно одна;
-- **ожидание эфира календарь не занимает вовсе** — пока по игре никто
-  не стримит, «Вахта» смотрит другую.
-
-Поэтому задача **не владеет** отрезком календаря длиной `минуты / доступность`,
-а набирает свои минуты со скоростью не быстрее доступности эфира, деля календарь
-с остальными: сумма скоростей не больше единицы. Все кампании идут сразу
-и вперемешку, свободное время остаётся в конце; редкая кампания тянется неделю,
-но занимает в этой неделе свои восемь процентов, а не всю. Долю эфира берём
-из `uptime_sample`; пока замеров меньше восьми, игра считается доступной всегда,
-а оценка помечается как оптимистичная.
-
-Прежняя модель резервировала календарь целиком, и на живых данных это выглядело
-так: Overwatch с 600 минутами эфира при доступности 8% забирал пятеро суток
-одним блоком, а League, Arena и Marvel Rivals вставали в очередь за ним. Служба
-при этом вела себя правильно — нет канала, окно уходит следующей задаче, — так
-что план врал не только на словах, но и относительно самой программы.
-
-**Плану нужен исполнитель, который его слушает.** Обходчик держит игру ломтём
-в `SLICE_MINUTES` минут и возвращает решение автопилоту, а тот заново идёт
-по плану сверху вниз; сам план пересобирается не чаще `REPLAN_AFTER`, потому что
-это обход каталога по сети. Никакой бухгалтерии долей в исполнителе нет и не
-нужно: правило «смотрим того, кто выше в очереди и у кого сейчас есть канал»
-даёт те же доли само. Без ломтя игра с живым каналом держала окно часами — тем
-прочнее, чем популярнее, — и кампании, кончавшиеся в тот же день, сгорали.
-
-Ещё одна вещь, которую легко понять неправильно: **прогресс внутри кампании
-общий**. Дропы — это вехи на одном потоке просмотра (60, 120, 180 минут),
-а не отдельные задачи. Работа кампании = самая дальняя веха минус отсмотренное,
-а не сумма остатков.
-
-Отсюда же следует, что **«не влезает» не значит «нечего фармить»**: нехватка
-двадцати минут означает, что не возьмём последнюю веху, а ближние заберутся как
-обычно. Поэтому план говорит «успеем 2 дропа из 3» и ничего не требует, а выбор
-(«отказаться от такой-то кампании») предлагает только когда проверил пересчётом,
-что от этого дропов станет больше. Отказ от кампании, у которой вехи ещё
-достижимы, был бы строго хуже, чем не делать ничего.
-
-И **ноль доступности при достаточной статистике — это приговор, а не скорость.**
-Кампанию, которую фармить нельзя вовсе (например, она идёт только на своих
-каналах, а те не в эфире), планировщик не берёт совсем, вместо того чтобы
-обещать по проценту календаря в сутки. Она видна отдельной строкой с причиной
-и вернётся в план сама, когда канал появится.
-
-## Тесты
-
-Сети не требуют. Каждый файл — отдельный скрипт:
-
-```bash
-for t in tests/test_*.py; do python "$t" || echo "FAIL $t"; done
-```
-
-В PowerShell:
+Use Python 3.12 on Windows. From the repository root, run these commands in PowerShell.
 
 ```powershell
-Get-ChildItem tests	est_*.py | ForEach-Object { python $_.FullName; if ($LASTEXITCODE) { "FAIL $_" } }
+py -3.12 -m venv env
+.\env\Scripts\python.exe -m pip install -r requirements.txt
+.\env\Scripts\python.exe main.py
 ```
 
-## База
+### Command line
 
-`data/vahta.db`, SQLite. Копится сама во время `watch`:
+The CLI runs from the source checkout. Close the desktop app before starting another farming session on the same account.
 
-| таблица | что лежит |
+```powershell
+.\env\Scripts\python.exe -m vahta.cli --help
+.\env\Scripts\python.exe -m vahta.cli login
+.\env\Scripts\python.exe -m vahta.cli watchlist-add "Rust"
+.\env\Scripts\python.exe -m vahta.cli plan --days 14
+.\env\Scripts\python.exe -m vahta.cli serve --open
+```
+
+<details>
+<summary><strong>More commands and developer checks</strong></summary>
+
+Append any command below to `python -m vahta.cli` in an activated virtual environment.
+
+| Task | Commands |
 |---|---|
-| `game`, `campaign`, `drop_item` | справочник — чтобы история жила, когда кампания уйдёт с Twitch |
-| `claim` | что и когда забрано самой «Вахтой» |
-| `reward` | своя копия инвентаря Twitch: все награды аккаунта, включая полученные до «Вахты» |
-| `watch_session` | канал, кампания, засчитанные Twitch минуты |
-| `watchlist` | игры, за которыми следим, в порядке приоритета |
-| `uptime_sample` | был ли в этот момент эфир с дропсами по игре |
+| Check Twitch | `campaigns`, `channels "Rust"`, `inventory --rewards` |
+| Manage the watchlist | `watchlist`, `watchlist-move "Rust" 1`, `watchlist-rm "Rust"` |
+| Inspect availability | `scan`, `scan --loop`, `uptime --days 14` |
+| Farm a single game | `watch "Rust"` |
+| Manage rewards | `claim`, `history`, `history "Rust"` |
+| Check bot configuration | `telegram` |
+| Remove the saved Twitch token | `login --forget` |
 
-В `watch_session` идут именно те минуты, которые засчитал Twitch, а не время
-работы программы — иначе часы врали бы при каждом падении стрима.
-`uptime_sample` — сырьё для планировщика: он должен считать эфирное время,
-а не календарное.
+Run each test file in its own process. Tests use fixtures and local services.
 
-`reward` — копия, а не источник: у Twitch она берётся при каждом обходе, но
-показывается своя, потому что без сети и с протухшим токеном Twitch не отдаёт
-инвентарь вовсе. Отсюда же «что нового с прошлого раза»: столбец `seen`
-снимается, когда человек открыл экран, а первое наполнение таблицы новостями
-не считается — иначе первый запуск сообщил бы о каждой из 137 наград.
+```powershell
+Get-ChildItem tests/test_*.py | ForEach-Object {
+    .\env\Scripts\python.exe $_.FullName
+    if ($LASTEXITCODE -ne 0) { throw "Failed $($_.Name)" }
+}
+```
+
+To check the interface across all 17 languages, install Chrome and Node.js, then run the [browser checks](tools/check_ui.cjs).
+
+```powershell
+npm install --prefix build/l10n playwright
+node tools/check_ui.cjs
+```
+
+To build the Windows installer, install Inno Setup 6.5 or later with its language files.
+
+```powershell
+.\env\Scripts\python.exe -m pip install pyinstaller
+.\env\Scripts\python.exe build.py
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\vahta.iss
+```
+
+</details>
+
+## Data and troubleshooting
+
+Vahta stores history in SQLite. The default Windows data folder is `%LOCALAPPDATA%\Programs\Vahta\data`. For Docker, mount a persistent volume at `/data`. Keep `auth.json`, `telegram.json` and your panel password private.
+
+| Symptom | First check |
+|---|---|
+| A game has no progress | Check account links in **Catalog** and whether an eligible channel is live. |
+| Two campaigns overlap | Review **Schedule**. Bars can overlap because Vahta switches games when one has no eligible streams. |
+| Twitch returns `PersistedQueryNotFound` | Check for a newer [release](https://github.com/ksenobeat/twitch_drops_farmer_vahta/releases/latest). Twitch may have changed a [query](vahta/constants.py). |
+
+When [reporting an issue](https://github.com/ksenobeat/twitch_drops_farmer_vahta/issues), include your version, Windows or Docker setup and a short, redacted log excerpt. Look in `data/vahta.log` on Windows or `/data/logs/vahta.log` in Docker.
+
+---
+
+[MIT license](LICENSE) · [Releases](https://github.com/ksenobeat/twitch_drops_farmer_vahta/releases) · [Docker guide](deploy/README.en.md) · [Документация на русском](README.ru.md)

@@ -20,4 +20,4 @@ from vahta.paths import ICO_PATH  # noqa: E402
 
 if __name__ == "__main__":
     path = mark.save_ico(ICO_PATH)
-    print(f"{path}  ({path.stat().st_size / 1024:.0f} КБ)")
+    print(f"{path}  ({path.stat().st_size / 1024:.0f} KB)")

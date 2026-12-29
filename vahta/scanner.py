@@ -17,6 +17,7 @@ from . import constants as tc
 from . import drops as dr
 from . import watcher as w
 from .api import Twitch
+from .messages import english
 from .store import Store
 
 log = logging.getLogger("vahta")
@@ -152,7 +153,7 @@ async def scan(
     # Первый обход на пустой базе дороже прогретого в разы: детали кампаний
     # тянутся у всех незнакомых, а знакомых там нет
     log.info(
-        "Обход: %d игр, %d кампаний, в эфире %d — %.0f с",
+        "Scanned %d games and %d campaigns, %d games live, in %.0f s",
         len(result),
         sum(len(item.campaigns) for item in result),
         sum(item.available for item in result),
@@ -167,19 +168,19 @@ async def scan_loop(tw: Twitch, store: Store, interval: float = SCAN_INTERVAL) -
             statuses = await scan(tw, store)
             live = sum(item.available for item in statuses)
             log.info(
-                "Скан: %d игр, в эфире %d, следующий через %s",
+                "Scanned %d games, %d live. Next scan in %s.",
                 len(statuses),
                 live,
-                f"{round(interval / 60)} мин" if interval >= 60 else f"{interval:.0f} сек",
+                f"{round(interval / 60)} min" if interval >= 60 else f"{interval:.0f} s",
             )
             for status in statuses:
                 for item in status.fresh:
                     log.info(
-                        "Новая кампания: %s — %s, до %s",
+                        "New campaign: %s — %s, ends %s",
                         status.name,
                         item.name,
-                        item.ends_at.strftime("%d.%m %H:%M") if item.ends_at else "?",
+                        item.ends_at.astimezone().strftime("%Y-%m-%d %H:%M") if item.ends_at else "?",
                     )
         except Exception as exc:  # скан не должен ронять долгоживущий процесс
-            log.error("Скан сорвался: %s: %s", type(exc).__name__, exc)
+            log.error("Scan failed: %s: %s", type(exc).__name__, english(exc))
         await asyncio.sleep(interval)

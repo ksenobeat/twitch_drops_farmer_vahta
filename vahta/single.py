@@ -18,6 +18,8 @@ import sys
 import urllib.error
 import urllib.request
 
+from .messages import english
+
 log = logging.getLogger("vahta")
 
 # Без префикса Global\ имя живёт в сеансе: у каждого пользователя машины
@@ -35,7 +37,7 @@ def claim() -> bool:
         return True
     handle = ctypes.windll.kernel32.CreateMutexW(None, False, MUTEX)
     if not handle:
-        log.warning("Мьютекс не создался, проверку единственности пропускаю")
+        log.warning("Could not create the mutex. Skipping the single-instance check.")
         return True
     if ctypes.windll.kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
         # Чужой мьютекс держать нельзя: пока открыта наша ссылка, он не
@@ -53,7 +55,7 @@ def _ask(url: str, path: str, timeout: float) -> bool:
         with urllib.request.urlopen(request, timeout=timeout):
             return True
     except (urllib.error.URLError, OSError) as exc:
-        log.info("Запущенный экземпляр не ответил на %s: %s", path, exc)
+        log.info("The running instance did not respond to %s: %s", path, english(exc))
         return False
 
 
@@ -137,7 +139,7 @@ def complain(text: str) -> None:
     единственный способ не промолчать.
     """
     if sys.platform != "win32":
-        print(text)
+        print(english(text))
         return
     from .i18n import L
     ctypes.windll.user32.MessageBoxW(None, text, L("single.title"), 0x10)  # MB_ICONERROR

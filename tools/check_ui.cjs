@@ -27,9 +27,9 @@ const langs = process.argv.length > 2 ? process.argv.slice(2) : codes;
 const loadLocale = code => JSON.parse(fs.readFileSync(path.join(root, "vahta", "static", "locales", code + ".json"), "utf8"));
 const english = Object.keys(loadLocale("en"));
 for (const code of langs) {
-  assert(codes.includes(code), "Нет такого языка: " + code);
+  assert(codes.includes(code), "Unknown language code " + code);
   const words = loadLocale(code);
-  assert.deepEqual(english.filter(k => !words[k]), [], code + " требует подстановки из английского словаря");
+  assert.deepEqual(english.filter(k => !words[k]), [], code + " requires the English fallback");
 }
 const screens = {
   now: "#nowBody .pill.live", sched: "#schedBody .gr", games: "#wlList .wr",
@@ -46,12 +46,12 @@ function measure(lang) {
   const inspect = text => {
     const s = text?.trim();
     if (s && (broken.test(s) || (lang !== "ru" && /[а-яё]/i.test(s)))) {
-      problems.add("Текст: " + s.slice(0, 110));
+      problems.add("Unexpected text: " + s.slice(0, 110));
     }
   };
   inspect(document.title);
   if (document.documentElement.scrollWidth > innerWidth + 2) {
-    problems.add("Страница шире окна на " + (document.documentElement.scrollWidth - innerWidth));
+    problems.add("Page exceeds viewport width by " + (document.documentElement.scrollWidth - innerWidth) + "px");
   }
   for (const el of root.querySelectorAll("*")) {
     if (!el.getClientRects().length || el.closest("select, svg")) continue;
@@ -66,10 +66,10 @@ function measure(lang) {
     const id = label(el.parentElement) + " > " + label(el);
     if (dx > 2 && css.textOverflow !== "ellipsis" &&
         (!/^(auto|scroll)$/.test(css.overflowX) || el.matches(".side-nav,.work,.rail,.wiz-body"))) {
-      problems.add(id + " +" + dx + "px по ширине");
+      problems.add(id + " overflows horizontally by " + dx + "px");
     }
     if (dy > 2 && el.matches("button,.statusbar,.wiz-top,.wiz-foot,.nav-item")) {
-      problems.add(id + " +" + dy + "px по высоте");
+      problems.add(id + " overflows vertically by " + dy + "px");
     }
   }
   return Array.from(problems);
@@ -108,7 +108,7 @@ async function check(context, width, lang, origin) {
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
     if (url.origin === origin) return route.continue();
-    fail("Запрос вне превью: " + url.origin);
+    fail("Request outside the preview origin: " + url.origin);
     return route.abort();
   });
   const inspect = async () => {
@@ -168,7 +168,7 @@ async function check(context, width, lang, origin) {
     fail(error);
   } finally {
     await page.close();
-    console.log(width, lang, result.checked.length, "экранов,", result.errors.length, "замечаний");
+    console.log(width, lang, result.checked.length, "screens,", result.errors.length, "issues");
   }
 }
 
@@ -181,7 +181,7 @@ async function run(browser, width, height) {
   try {
     const url = await Promise.race([
       once(child.stdout, "data").then(([buf]) => new URL(buf.toString().trim())),
-      once(child, "exit").then(() => { throw new Error("Превью не запустилось"); }),
+      once(child, "exit").then(() => { throw new Error("Preview server failed to start"); }),
     ]);
     assert.equal(url.hostname, "127.0.0.1");
     context = await browser.newContext({ baseURL: url.origin, viewport: { width, height },
@@ -213,7 +213,7 @@ async function main() {
     fs.writeFileSync(path.join(out, "report.json"), JSON.stringify(results, null, 2));
   }
   const errors = results.filter(r => r.errors.length);
-  console.log("С ошибками:", errors.length, "из", results.length, "проверок. Отчёт:", out);
+  console.log(errors.length, "of", results.length, "checks failed. Report saved to", out);
   if (errors.length) process.exitCode = 1;
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -180,7 +180,7 @@ def check_noise(bot) -> bool:
         got = check("тридцать одинаковых отказов — одна строка", len(seen) == 1)
         bot._recovered()
         got &= check("а когда всё кончилось, сказано сколько их было",
-                     len(seen) == 2 and "ещё 29 раз" in seen[1])
+                     len(seen) == 2 and "Telegram: 29 repeated errors suppressed" in seen[1])
 
         seen.clear()
         bot._trouble("getUpdates", "Bad Gateway")

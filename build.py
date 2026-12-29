@@ -32,14 +32,14 @@ def main() -> int:
     try:
         import PyInstaller  # noqa: F401
     except ImportError:
-        print("Нет PyInstaller. Поставь:")
+        print("PyInstaller is missing. Install it with the following command.")
         print(r"    env\Scripts\python.exe -m pip install pyinstaller")
         return 1
 
     # --clean и --noconfirm пересобирают только эту программу. В dist могут
     # лежать предыдущие установщики, а в build — инструменты проверки переводов.
     if (DIST / "data").exists():
-        print(f"В {DIST} есть данные приложения. Собери в отдельной копии проекта.")
+        print(f"{DIST} contains application data. Build in a separate copy of the project.")
         return 1
     subprocess.run([sys.executable, str(ROOT / "installer" / "messages.py")],
                    cwd=ROOT, check=True)
@@ -87,24 +87,24 @@ def main() -> int:
     from vahta import games
     база = ROOT / "vahta" / games.ИМЯ
     if not база.is_file():
-        print(f"Нет {база.name} — собери её: env\Scripts\python.exe tools\games.py")
+        print(rf"{база.name} is missing. Run env\Scripts\python.exe tools\games.py to build it.")
         return 1
-    print(f"База игр: от {games.собрана(база) or '?'}, "
-          f"{база.stat().st_size / 1000:.0f} КБ")
+    print(f"Game catalog built on {games.собрана(база) or '?'} "
+          f"({база.stat().st_size / 1000:.0f} KB)")
 
-    print("Собираю...")
+    print("Building Vahta...")
     result = subprocess.run(args, cwd=ROOT)
     if result.returncode:
         return result.returncode
 
     exe = DIST / f"{NAME}.exe"
     if not exe.exists():
-        print(f"PyInstaller отработал, но {exe} нет")
+        print(f"PyInstaller finished without creating {exe}.")
         return 1
 
-    print(f"\nГотово: {DIST}  ({folder_size(DIST):.0f} МБ, {exe.name} внутри)")
-    print("Данные лягут в папку data рядом с exe.")
-    print("Инсталлер — installer/vahta.iss (нужен Inno Setup 6).")
+    print(f"\nBuilt {exe} ({folder_size(DIST):.0f} MB total).")
+    print("Vahta stores application data in the data folder next to the executable.")
+    print("Compile installer/vahta.iss with Inno Setup 6.5 or later to build the installer.")
     return 0
 
 

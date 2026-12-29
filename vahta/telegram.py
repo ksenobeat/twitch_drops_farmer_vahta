@@ -20,7 +20,7 @@ import httpx
 from . import drops as dr
 from . import planner
 from .i18n import L, P
-from .messages import Message, localized, short_datetime
+from .messages import Message, english, localized, short_datetime
 
 if TYPE_CHECKING:
     from .service import Service
@@ -119,7 +119,7 @@ class FarmErrorAlert:
             self.sent = bool(await asyncio.wait_for(bot.farm_error(note), timeout=10))
         except Exception as exc:
             # HTTP exceptions may contain the Telegram token in their URL.
-            log.warning("Telegram: уведомление об ошибке не доставлено (%s)",
+            log.warning("Telegram: failed to deliver error notification (%s)",
                         type(exc).__name__)
 
 
@@ -206,7 +206,8 @@ class Bot:
 
     def _recovered(self) -> None:
         if self.repeats:
-            log.warning("Telegram: то же повторилось ещё %d раз", self.repeats)
+            log.warning("Telegram: %d repeated error%s suppressed",
+                        self.repeats, "" if self.repeats == 1 else "s")
         self.said = None
         self.repeats = 0
 
@@ -474,9 +475,9 @@ class Bot:
             # первым написавшим становится владелец, остальные потом игнорируются
             self.config.chat_id = chat_id
             self.config.save()
-            log.info("Telegram: владелец %s", chat_id)
+            log.info("Telegram: owner chat set to %s", chat_id)
         elif chat_id != self.config.chat_id:
-            log.warning("Telegram: чужой чат %s, игнорирую", chat_id)
+            log.warning("Telegram: ignoring unauthorized chat %s", chat_id)
             return
 
         await self.call(
@@ -508,12 +509,12 @@ class Bot:
     async def run(self) -> None:
         me = await self.call("getMe")
         if not me:
-            log.error("Telegram: токен не принят, бот выключен")
+            log.error("Telegram: token rejected, bot disabled")
             return
         self.username = me.get("username", "")
-        log.info("Telegram: @%s на связи", self.username)
+        log.info("Telegram: connected to @%s", self.username)
         if not self.config.chat_id:
-            log.info("Telegram: напиши боту /start, чтобы он знал, кому писать")
+            log.info("Telegram: send /start to the bot to receive notifications")
 
         while True:
             try:
@@ -536,5 +537,9 @@ class Bot:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                self._trouble("связь", f"{type(exc).__name__}: {exc}")
+                # Telegram request URLs contain the bot token.
+                reason = type(exc).__name__
+                if not isinstance(exc, httpx.HTTPError):
+                    reason += f": {english(exc)}"
+                self._trouble("polling", reason)
                 await asyncio.sleep(RETRY_PAUSE)

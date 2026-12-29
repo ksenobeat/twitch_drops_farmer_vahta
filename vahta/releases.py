@@ -33,6 +33,7 @@ import re
 import httpx
 
 from . import __version__
+from .messages import english
 
 log = logging.getLogger("vahta")
 
@@ -120,9 +121,9 @@ async def check(service) -> bool:
             latest = await _get(client, "/releases/latest")
             games_release = await _get(client, f"/releases/tags/{GAMES_TAG}")
     except Exception as exc:  # проверка обновлений не должна ничего ломать
-        log.warning("GitHub не ответил про релизы: %s: %s", type(exc).__name__, exc)
+        log.warning("Could not fetch GitHub releases: %s: %s", type(exc).__name__, english(exc))
         return False
     apply(service, latest, games_release)
     if service.latest_version:
-        log.info("Последний релиз на GitHub: %s", service.latest_version)
+        log.info("Latest release on GitHub: %s", service.latest_version)
     return True

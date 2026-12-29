@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 242" width="1200" height="242" role="img" aria-labelledby="title description">
+  <title id="title">Vahta · Twitch Drops scheduler</title>
+  <desc id="description">A live stream and two upcoming campaigns share a watch schedule. A marker shows the current time.</desc>
+  <defs>
+    <linearGradient id="back" x1="0%" y1="85%" x2="100%" y2="0%">
+      <stop stop-color="#100e17"/>
+      <stop offset=".54" stop-color="#1b142e"/>
+      <stop offset="1" stop-color="#24183f"/>
+    </linearGradient>
+    <linearGradient id="trace">
+      <stop stop-color="#a970ff"/>
+      <stop offset="1" stop-color="#7541dc"/>
+    </linearGradient>
+    <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="9" cy="9" r="1" fill="#b98cf5" opacity=".17"/>
+    </pattern>
+    <linearGradient id="fade">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset="1" stop-color="white"/>
+    </linearGradient>
+    <mask id="field"><rect width="1200" height="242" rx="20" fill="url(#fade)"/></mask>
+  </defs>
+  <rect width="1200" height="242" rx="20" fill="url(#back)"/>
+  <rect width="1200" height="242" rx="20" fill="url(#dots)" mask="url(#field)"/>
+  <g transform="translate(54 71)">
+    <rect width="110" height="21" rx="10.5" fill="#ebe1ff"/>
+    <rect x="16" y="37" width="78" height="21" rx="10.5" fill="#a970ff"/>
+    <rect x="33" y="74" width="44" height="21" rx="10.5" fill="#6f49b6"/>
+  </g>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="202" y="131" font-size="92" font-weight="700" letter-spacing="-4" fill="#fcfaff">Vahta</text>
+    <text x="206" y="178" font-size="29" font-weight="500" fill="#ccbbea">Twitch Drops scheduler</text>
+  </g>
+  <g stroke="#b89be6" stroke-opacity=".18">
+    <path d="M620 60V205 M754 60V205 M888 60V205 M1022 60V205 M1156 60V205"/>
+    <path d="M620 65H1156 M620 110H1156 M620 155H1156 M620 200H1156"/>
+  </g>
+  <g font-family="Consolas, monospace" font-size="16" fill="#baa7d4" text-anchor="middle">
+    <text x="620" y="44">18:00</text><text x="754" y="44">19:00</text>
+    <text x="888" y="44">20:00</text><text x="1022" y="44">21:00</text>
+    <text x="1156" y="44">22:00</text>
+  </g>
+  <g>
+    <rect x="621" y="78" width="191" height="19" rx="7" fill="#4ade80" opacity=".22"/>
+    <rect x="621" y="78" width="92" height="19" rx="7" fill="#4ade80"/>
+    <rect x="813" y="124" width="180" height="17" rx="6" fill="url(#trace)"/>
+    <rect x="993" y="170" width="130" height="14" rx="6" fill="#c2a0ff"/>
+    <path d="M713 58V207" stroke="#80ffb8" stroke-width="2" stroke-dasharray="3 5"/>
+    <circle cx="713" cy="87.5" r="10" fill="#4ade80" stroke="#171322" stroke-width="4"/>
+    <circle cx="713" cy="87.5" r="17" fill="#4ade80" opacity=".15"/>
+  </g>
+</svg>

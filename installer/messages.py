@@ -55,7 +55,7 @@ def message(lang: str, key: str, value: str) -> str:
 
 def generate(locales: Path, build: Path) -> None:
     if set(LANGUAGE_FILES) != set(LANGS):
-        raise ValueError(f"Языки установщика и приложения расходятся: {set(LANGS) ^ set(LANGUAGE_FILES)}")
+        raise ValueError(f"Installer and application languages differ for {set(LANGS) ^ set(LANGUAGE_FILES)}")
     markers = build / "installer-locales"
     markers.mkdir(parents=True, exist_ok=True)
     lines = ["[Languages]"]

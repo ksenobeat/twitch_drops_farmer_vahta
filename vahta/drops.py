@@ -11,8 +11,8 @@ from time import monotonic
 
 from . import constants as c
 from .api import LoginRequired, TemporaryTwitchError, Twitch, TwitchError
-from .i18n import L
-from .messages import short_datetime
+from .i18n import catalog
+from .messages import Message
 
 log = logging.getLogger("vahta")
 
@@ -57,8 +57,9 @@ class Drop:
 
     def __str__(self) -> str:
         mark = "~" if self.granted else "+" if self.claimed else " "
-        return L("drops.progress", mark=mark, name=self.name,
-                 current=self.current_minutes, required=self.required_minutes)
+        return catalog("en")["drops.progress"].format(
+            mark=mark, name=self.name, current=self.current_minutes, required=self.required_minutes,
+        )
 
 
 @dataclass
@@ -102,11 +103,12 @@ class Campaign:
         return max(max(0, d.required_minutes - d.current_minutes) for d in pending)
 
     def __str__(self) -> str:
-        # Twitch отдаёт время в UTC, показываем в местном
-        ends = short_datetime(self.ends_at)
+        # CLI и журнал используют местное время независимо от языка окна.
+        ends = self.ends_at.astimezone().strftime("%Y-%m-%d %H:%M") if self.ends_at else "?"
         got = sum(d.claimed for d in self.drops)
-        return L("drops.summary", game=self.game, name=self.name,
-                 ends=ends, got=got, total=len(self.drops))
+        return catalog("en")["drops.summary"].format(
+            game=self.game, name=self.name, ends=ends, got=got, total=len(self.drops),
+        )
 
 
 def _parse_drops(raw: list[dict] | None) -> list[Drop]:
@@ -157,10 +159,10 @@ async def list_campaigns(tw: Twitch) -> list[Campaign]:
     data = await tw.gql(c.campaigns())
     user = data.get("currentUser")
     if not user:
-        raise LoginRequired(L("drops.catalog_account"))
+        raise LoginRequired(Message("drops.catalog_account"))
     raw = user.get("dropCampaigns")
     if raw is None:
-        raise TwitchError(L("drops.catalog_unavailable"))
+        raise TwitchError(Message("drops.catalog_unavailable"))
     return [_parse_campaign(item) for item in raw]
 
 
@@ -171,13 +173,13 @@ class CampaignUnavailable(LookupError):
 async def campaign_details(tw: Twitch, campaign_id: str) -> Campaign:
     """Полная кампания: дропы, требования, разрешённые каналы."""
     if not tw.user_id:
-        raise LoginRequired(L("drops.account_needed"))
+        raise LoginRequired(Message("drops.account_needed"))
     data = await tw.gql(c.campaign_details(campaign_id, tw.user_id))
     if data.get("user") is None:
-        raise TwitchError(L("drops.account_missing"))
+        raise TwitchError(Message("drops.account_missing"))
     raw = (data.get("user") or {}).get("dropCampaign")
     if not raw:
-        raise CampaignUnavailable(L("drops.not_found", campaign=campaign_id))
+        raise CampaignUnavailable(Message("drops.not_found", campaign=campaign_id))
     return _parse_campaign(raw)
 
 
@@ -198,7 +200,7 @@ async def active_campaign_details(tw: Twitch, item: Campaign) -> Campaign | None
     except TemporaryTwitchError:
         if (known := tw.farm_details.get(key)) is None:
             raise
-        log.warning("Twitch не отдал детали «%s», беру последние известные", item.name)
+        log.warning("Twitch did not return details for %s. Using cached data.", item.name)
         full = deepcopy(known)
     else:
         # копия: прогресс в кампанию дописывают дальше по ходу обхода
@@ -260,7 +262,7 @@ async def farming_campaigns(
             known.setdefault(campaign.id, campaign)
         if not known:
             raise
-        log.warning("Тайм-аут каталога Twitch. Проверяю детали %d известных кампаний", len(known))
+        log.warning("Twitch catalog timed out. Checking details for %d known campaigns.", len(known))
         return list(known.values())
     if owner and tw.user_id == owner:
         tw.farm_catalog = (owner, monotonic(), catalog)
@@ -352,10 +354,10 @@ async def inventory(tw: Twitch) -> Inventory:
     # секунду после входа. Сбои Twitch сюда не попадают — они приходят
     # ошибками и пятисотыми, их ловит `gql`
     if data.get("currentUser") is None:
-        raise LoginRequired(L("drops.inventory_account"))
+        raise LoginRequired(Message("drops.inventory_account"))
     inv = data["currentUser"].get("inventory")
     if inv is None:
-        raise TwitchError(L("drops.inventory_unavailable"))
+        raise TwitchError(Message("drops.inventory_unavailable"))
     result = Inventory(
         campaigns=[_parse_campaign(item) for item in inv.get("dropCampaignsInProgress") or []],
         rewards=[
@@ -401,7 +403,7 @@ async def merge_progress(
     # строк за пять минут, в которых не видно ничего другого. Вслух об этом
     # говорит `_watch_channel` — один раз, когда веха закрылась при нас
     if granted := mark_granted(campaigns, inv.rewards):
-        log.debug("Пришли сами, забирать нечего: %d", len(granted))
+        log.debug("Drops granted automatically: %d", len(granted))
 
 
 async def find_campaigns(tw: Twitch, game: str, store=None) -> list[Campaign]:
@@ -438,7 +440,7 @@ async def claim(tw: Twitch, drop: Drop) -> bool:
     ok = bool((data.get("claimDropRewards") or {}).get("status"))
     if ok:
         drop.claimed = True
-        log.debug("Забрал дроп: %s", drop.name)
+        log.debug("Claimed drop: %s", drop.name)
     return ok
 
 

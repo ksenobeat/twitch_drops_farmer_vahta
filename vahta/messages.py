@@ -1,17 +1,17 @@
-"""Переводимые статусы, которые переживают смену языка в работающей службе."""
+"""Localized application state and English diagnostics."""
 
 from __future__ import annotations
 
 from datetime import datetime
 
-from .i18n import L, lang
+from .i18n import L, catalog, lang
 
 
 class Message(str):
-    """Текст для исключений и уведомлений с исходным ключом и параметрами.
+    """Keep translation keys and arguments for exceptions and notifications.
 
-    В журнале остаётся строка на момент события. Для очередной выдачи в окно
-    или бот переводим заново. Повтор ошибки определяем независимо от языка.
+    The UI can translate a stored status again after a language change.
+    Diagnostics use the same key and arguments with the English catalog.
     """
 
     key: str
@@ -34,8 +34,23 @@ def localized(text: str) -> str:
     return text
 
 
+def english(value: object) -> str:
+    """Render a diagnostic without changing the process-wide UI language.
+
+    Exception.args preserves the Message even when str(exc) would lose its
+    key. Keep opaque data such as game titles and file names verbatim.
+    """
+    if isinstance(value, BaseException) and len(value.args) == 1 and isinstance(value.args[0], Message):
+        value = value.args[0]
+    if isinstance(value, Message):
+        params = {key: english(arg) if isinstance(arg, (Message, BaseException)) else arg
+                  for key, arg in value.params.items()}
+        return catalog("en")[value.key].format_map(params)
+    return str(value)
+
+
 def short_datetime(moment: datetime | None) -> str:
-    """Локальное время со сроком без года для уведомлений и сообщений бота."""
+    """A short local date and time for notifications and bot messages."""
     if moment is None:
         return "?"
     pattern = {

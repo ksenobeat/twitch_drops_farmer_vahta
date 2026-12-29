@@ -21,6 +21,7 @@ import ctypes.wintypes
 import logging
 import sys
 
+from .messages import english
 from .paths import ICO_PATH
 
 log = logging.getLogger("vahta")
@@ -92,7 +93,7 @@ def geometry(saved: dict) -> dict:
         and top <= y <= top + height - VISIBLE_EDGE
     )
     if not fits:
-        log.info("Сохранённое положение окна вне экранов, открываю по центру")
+        log.info("Saved window position is off-screen. Centering the window.")
         return size
     return {**size, "x": int(x), "y": int(y)}
 
@@ -163,7 +164,7 @@ class Frame:
             user32.SetWindowLongW(handle, GWL_STYLE, style | WS_THICKFRAME)
             user32.SetWindowPos(handle, 0, 0, 0, 0, 0, SWP_FRAME_ONLY)
         except Exception:
-            log.exception("Рамку окна вернуть не вышло — размер будет не менять")
+            log.exception("Could not restore the window frame. Resizing is unavailable.")
         try:
             pref = ctypes.c_int(DWMWCP_ROUND)
             ctypes.windll.dwmapi.DwmSetWindowAttribute(
@@ -198,7 +199,7 @@ class Frame:
                 if handle:
                     user32.SendMessageW(self.hwnd, WM_SETICON, which, handle)
         except Exception:
-            log.exception("Иконку окна поставить не вышло")
+            log.exception("Could not set the window icon")
 
     def paint(self, caption, border) -> None:
         """Покрасить рамку окна: `caption` и `border` — тройки 0–255 от страницы.
@@ -226,7 +227,7 @@ class Frame:
                     self.hwnd, attr, ctypes.byref(ref), ctypes.sizeof(ref)
                 )
         except (AttributeError, OSError, TypeError, ValueError) as exc:
-            log.debug("Рамку окрасить не вышло: %s", exc)
+            log.debug("Could not set window frame colors: %s", english(exc))
 
     def fit_screen(self) -> None:
         """Подогнать границы разворота под экран, на котором окно сейчас.
@@ -244,7 +245,7 @@ class Frame:
             form.MaximizedBounds = screen.WorkingArea
             self._screen = screen.DeviceName
         except Exception as exc:
-            log.debug("Границы разворота не подогнаны: %s", exc)
+            log.debug("Could not adjust the maximized window bounds: %s", english(exc))
 
     def is_maximized(self) -> bool:
         try:
